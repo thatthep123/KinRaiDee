@@ -24,10 +24,33 @@ VALUES
 ('a0000009-0000-0000-0000-000000000009', 'ผัดไทยกุ้งสด', 'Pad Thai with Fresh Prawns', 'noodle', 'https://images.unsplash.com/photo-1559847844-5315695dadae?w=600', ARRAY['seafood', 'prawn', 'budget_friendly'], 590, 22.0, 80.0, 18.0, 890, false),
 ('a0000010-0000-0000-0000-000000000010', 'ข้าวแกงกะหรี่ไก่ทอดทงคัตสึ', 'Japanese Chicken Katsu Curry Rice', 'japanese', 'https://images.unsplash.com/photo-1604908176997-125f25cc6f3d?w=600', ARRAY['chicken', 'comfort_food', 'halal'], 750, 29.0, 95.0, 26.0, 1100, false),
 ('a0000011-0000-0000-0000-000000000011', 'ผัดผักรวมมิตรเต้าหู้ไข่เจ', 'Stir-Fried Mixed Vegetables with Tofu', 'vegan', 'https://images.unsplash.com/photo-1540420773420-3366772f4999?w=600', ARRAY['vegetarian', 'vegan', 'no_spicy', 'budget_friendly'], 310, 14.0, 42.0, 8.0, 520, true),
-('a0000012-0000-0000-0000-000000000012', 'ข้าวหน้าแซลมอนเทอริยากิ', 'Salmon Teriyaki Rice Bowl', 'japanese', 'https://images.unsplash.com/photo-1467003909585-2f8a72700288?w=600', ARRAY['seafood', 'fish', 'high_protein', 'no_spicy', 'healthy'], 530, 34.0, 65.0, 14.0, 720, false)
+('a0000012-0000-0000-0000-000000000012', 'ข้าวหน้าแซลมอนเทอริยากิ', 'Salmon Teriyaki Rice Bowl', 'japanese', 'https://images.unsplash.com/photo-1467003909585-2f8a72700288?w=600', ARRAY['seafood', 'fish', 'high_protein', 'no_spicy', 'healthy'], 530, 34.0, 65.0, 14.0, 720, false),
+-- เมนูจานด่วนยอดฮิตเพิ่มเติม (Thai Street Food Hits)
+('b0000001-0000-0000-0000-000000000001', 'ข้าวมันไก่ตอนสูตรไหหลำ', 'Hainanese Chicken Rice', 'street_food', 'https://images.unsplash.com/photo-1512058564366-18510be2db19?w=600', ARRAY['chicken', 'comfort_food', 'budget_friendly', 'halal', 'no_spicy'], 560, 28.0, 68.0, 18.0, 850, true),
+('b0000002-0000-0000-0000-000000000002', 'ข้าวขาหมูพะโล้ผักดองไข่ต้ม', 'Stewed Pork Leg with Egg on Rice', 'street_food', 'https://images.unsplash.com/photo-1544025162-d76694265947?w=600', ARRAY['pork', 'comfort_food', 'budget_friendly'], 620, 27.0, 65.0, 28.0, 1100, false),
+('b0000003-0000-0000-0000-000000000003', 'ข้าวหมูแดงหมูกรอบกุนเชียง', 'BBQ & Crispy Pork with Rice', 'street_food', 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=600', ARRAY['pork', 'budget_friendly'], 650, 26.0, 72.0, 26.0, 980, false),
+('b0000004-0000-0000-0000-000000000004', 'ผัดซีอิ๊วเส้นใหญ่หมูนุ่ม', 'Stir-Fried Rice Noodles with Soy Sauce & Pork', 'noodle', 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?w=600', ARRAY['pork', 'noodle', 'budget_friendly', 'no_spicy'], 540, 24.0, 62.0, 20.0, 890, true),
+('b0000005-0000-0000-0000-000000000005', 'ราดหน้ายอดผักหมูหมัก', 'Noodles with Pork & Gravy', 'noodle', 'https://images.unsplash.com/photo-1552611052-33e04de081de?w=600', ARRAY['pork', 'noodle', 'budget_friendly', 'no_spicy'], 480, 25.0, 58.0, 14.0, 950, true),
+('b0000006-0000-0000-0000-000000000006', 'ข้าวคลุกกะปิทรงเครื่อง', 'Shrimp Paste Fried Rice with Condiments', 'street_food', 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=600', ARRAY['pork', 'seafood', 'prawn', 'comfort_food'], 510, 23.0, 64.0, 17.0, 1050, false),
+('b0000007-0000-0000-0000-000000000007', 'ข้าวซอยไก่เชียงใหม่', 'Northern Thai Curried Noodles with Chicken', 'noodle', 'https://images.unsplash.com/photo-1594998893017-36147cbcae05?w=600', ARRAY['chicken', 'noodle', 'spicy', 'halal'], 580, 30.0, 55.0, 24.0, 1120, false),
+('b0000008-0000-0000-0000-000000000008', 'บะหมี่เกี๊ยวกุ้งหมูแดงแห้ง', 'Egg Noodles with Shrimp Wonton & Pork', 'noodle', 'https://images.unsplash.com/photo-1585032226651-759b368d7246?w=600', ARRAY['pork', 'seafood', 'prawn', 'noodle', 'budget_friendly', 'no_spicy'], 460, 24.0, 60.0, 12.0, 870, true),
+('b0000009-0000-0000-0000-000000000009', 'ข้าวมันไก่ทอดน้ำจิ้มแจ่ว', 'Crispy Fried Chicken with Oily Rice', 'street_food', 'https://images.unsplash.com/photo-1562967914-608f82629710?w=600', ARRAY['chicken', 'budget_friendly', 'halal'], 640, 26.0, 69.0, 27.0, 920, false)
 ON CONFLICT (id) DO NOTHING;
 
--- 3. แมปเมนูทั้งหมดเข้าสู่สำรับเริ่มต้น (LUNCH-TOP)
+-- 3. สำรับที่ 2: สายคลีน & สุขภาพ
+INSERT INTO public.decks (id, title, deck_code, description, is_public)
+VALUES 
+('d2222222-2222-2222-2222-222222222222', 'สายคลีน & สุขภาพ (Clean & Healthy)', 'DECK-CLEAN', 'รวมเมนูแคลอรี่ต่ำ โปรตีนสูง สำหรับสายรักสุขภาพและคุมอาหาร', true)
+ON CONFLICT (deck_code) DO NOTHING;
+
+-- 4. แมปเมนูเข้าสู่สำรับเริ่มต้น (LUNCH-TOP)
 INSERT INTO public.deck_menus (deck_id, menu_id)
 SELECT 'd1111111-1111-1111-1111-111111111111', id FROM public.menus
+ON CONFLICT DO NOTHING;
+
+-- 5. แมปเมนูสุขภาพเข้าสู่สำรับสายคลีน (DECK-CLEAN)
+INSERT INTO public.deck_menus (deck_id, menu_id)
+SELECT 'd2222222-2222-2222-2222-222222222222', id
+FROM public.menus
+WHERE tags && ARRAY['vegetarian', 'halal'] OR calories <= 400
 ON CONFLICT DO NOTHING;
