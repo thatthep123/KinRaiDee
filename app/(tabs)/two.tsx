@@ -1,84 +1,277 @@
-﻿import React from 'react';
-import { StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import {
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  ActivityIndicator,
+  Modal,
+  TextInput,
+  Alert,
+} from 'react-native';
 import { Text, View } from '@/components/Themed';
-import * as Haptics from 'expo-haptics';
+import { DailyLog, Menu } from '@/lib/types';
+import { getDailyLogs, logDailyMeal } from '@/lib/api';
+import { supabase } from '@/lib/supabase';
+import { feedback } from '@/lib/feedback';
 
 export default function NutritionScreen() {
-  const handleAddExtra = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-    alert('บันทึกไข่ดาว (+70 kcal) เรียบร้อยแล้ว!');
+  const [logs, setLogs] = useState<DailyLog[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [userNickname, setUserNickname] = useState('นักชิมสายลุย');
+
+  // Quick Add Meal Modal
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [availableMenus, setAvailableMenus] = useState<Menu[]>([]);
+  const [selectedMenuId, setSelectedMenuId] = useState<string>('');
+  const [extraKcal, setExtraKcal] = useState('0');
+
+  useEffect(() => {
+    fetchLogs();
+    fetchMenus();
+  }, [userNickname]);
+
+  const fetchLogs = async () => {
+    try {
+      setRefreshing(true);
+      const data = await getDailyLogs(userNickname);
+      setLogs(data);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  };
+
+  const fetchMenus = async () => {
+    const { data } = await supabase.from('menus').select('*').limit(15);
+    if (data) {
+      setAvailableMenus(data);
+      if (data.length > 0) setSelectedMenuId(data[0].id);
+    }
+  };
+
+  const totalCalories = logs.reduce((sum, item) => sum + (item.total_calories || 0), 0);
+  const totalProtein = logs.reduce((sum, item) => sum + Number(item.total_protein_g || 0), 0);
+  const totalCarbs = logs.reduce((sum, item) => sum + Number(item.menus?.carbs_g || 45), 0);
+  const totalFat = logs.reduce((sum, item) => sum + Number(item.menus?.fat_g || 15), 0);
+
+  const TARGET_CALORIES = 2000;
+  const progressPercent = Math.min(100, Math.round((totalCalories / TARGET_CALORIES) * 100));
+
+  const handleQuickAdd = async () => {
+    const chosen = availableMenus.find(m => m.id === selectedMenuId);
+    if (!chosen) return;
+
+    feedback.success();
+    try {
+      const addedKcal = parseInt(extraKcal, 10) || 0;
+      await logDailyMeal(
+        userNickname,
+        chosen.id,
+        addedKcal,
+        chosen.calories,
+        Number(chosen.protein_g)
+      );
+      setShowAddModal(false);
+      setExtraKcal('0');
+      fetchLogs();
+      Alert.alert('บันทึกเรียบร้อย', `เพิ่ม "${chosen.name_th}" เรียบร้อยแล้ว`);
+    } catch (err: any) {
+      Alert.alert('ผิดพลาด', err?.message || 'ไม่สามารถบันทึกได้');
+    }
   };
 
   return (
     <ScrollView style={styles.scrollContainer} contentContainerStyle={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <Text style={styles.title}>🥗 สมุดสุขภาพประจำวัน</Text>
-        <Text style={styles.subtitle}>คำนวณสารอาหารและแคลอรี่อัตโนมัติจากมื้อที่คุณกิน</Text>
+        <View style={styles.headerTitles}>
+          <Text style={styles.title}>สมุดบันทึกโภชนาการ</Text>
+          <Text style={styles.subtitle}>สรุปสารอาหารสะสมจากมื้อที่คุณเลือกทาน</Text>
+        </View>
+        <TouchableOpacity style={styles.refreshBtn} onPress={fetchLogs} activeOpacity={0.7}>
+          <Text style={styles.refreshBtnText}>{refreshing ? 'กำลังโหลด...' : 'รีเฟรช'}</Text>
+        </TouchableOpacity>
       </View>
 
-      {/* Daily Progress Calorie Ring Card */}
+      {/* User Nickname Bar */}
+      <View style={styles.userBar}>
+        <Text style={styles.userBarLabel}>ผู้ใช้งาน:</Text>
+        <TextInput
+          style={styles.userInput}
+          value={userNickname}
+          onChangeText={setUserNickname}
+          placeholder="ระบุชื่อของคุณ"
+          placeholderTextColor="#9CA3AF"
+        />
+      </View>
+
+      {/* Daily Progress Card */}
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>🔥 แคลอรี่วันนี้ (Daily Intake)</Text>
-        
+        <View style={styles.cardHeader}>
+          <Text style={styles.cardTitle}>พลังงานรวมวันนี้</Text>
+          <Text style={styles.dateBadge}>
+            {new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'short' })}
+          </Text>
+        </View>
+
         <View style={styles.calorieStats}>
           <View style={styles.calorieBox}>
-            <Text style={styles.calorieValue}>1,180</Text>
-            <Text style={styles.calorieLabel}>กินไปแล้ว (kcal)</Text>
+            <Text style={styles.calorieValue}>{totalCalories.toLocaleString()}</Text>
+            <Text style={styles.calorieLabel}>รับประทานไปแล้ว (kcal)</Text>
           </View>
           <Text style={styles.calorieSlash}>/</Text>
           <View style={styles.calorieBox}>
-            <Text style={styles.calorieTarget}>2,000</Text>
+            <Text style={styles.calorieTarget}>{TARGET_CALORIES.toLocaleString()}</Text>
             <Text style={styles.calorieLabel}>เป้าหมาย (kcal)</Text>
           </View>
         </View>
 
-        {/* Progress Bar */}
         <View style={styles.progressBarBg}>
-          <View style={[styles.progressBarFill, { width: '59%' }]} />
+          <View style={[styles.progressBarFill, { width: `${progressPercent}%` }]} />
         </View>
-        <Text style={styles.progressSubtext}>คุณได้รับพลังงานไปแล้ว 59% ของเป้าหมายวันนี้</Text>
+        <Text style={styles.progressSubtext}>
+          ได้รับพลังงานไปแล้ว {progressPercent}% ของเป้าหมายประจำวัน
+        </Text>
       </View>
 
       {/* Macronutrient Distribution */}
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>💪 สัดส่วนสารอาหารหลัก (Macronutrients)</Text>
-        
+        <Text style={styles.cardTitle}>สัดส่วนสารอาหารหลัก</Text>
+
         <View style={styles.macroRow}>
           <View style={styles.macroItem}>
-            <Text style={[styles.macroVal, { color: '#2EC4B6' }]}>56g</Text>
-            <Text style={styles.macroName}>โปรตีน (Protein)</Text>
+            <Text style={[styles.macroVal, { color: '#0F766E' }]}>
+              {totalProtein.toFixed(1)}g
+            </Text>
+            <Text style={styles.macroName}>โปรตีน</Text>
+            <Text style={styles.macroTarget}>เป้าหมาย ~50g</Text>
           </View>
           <View style={styles.macroItem}>
-            <Text style={[styles.macroVal, { color: '#FF9F1C' }]}>142g</Text>
-            <Text style={styles.macroName}>คาร์บ (Carbs)</Text>
+            <Text style={[styles.macroVal, { color: '#D97706' }]}>
+              {totalCarbs.toFixed(1)}g
+            </Text>
+            <Text style={styles.macroName}>คาร์โบไฮเดรต</Text>
+            <Text style={styles.macroTarget}>เป้าหมาย ~300g</Text>
           </View>
           <View style={styles.macroItem}>
-            <Text style={[styles.macroVal, { color: '#E71D36' }]}>38g</Text>
-            <Text style={styles.macroName}>ไขมัน (Fat)</Text>
+            <Text style={[styles.macroVal, { color: '#E11D48' }]}>
+              {totalFat.toFixed(1)}g
+            </Text>
+            <Text style={styles.macroName}>ไขมันรวม</Text>
+            <Text style={styles.macroTarget}>เป้าหมาย ~65g</Text>
           </View>
         </View>
       </View>
 
-      {/* Recent Meal History */}
+      {/* Meal History */}
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>🍽️ มื้อที่บันทึกล่าสุดจากห้อง KinRaiDee</Text>
-
-        <View style={styles.mealItem}>
-          <View style={styles.mealInfo}>
-            <Text style={styles.mealName}>ข้าวกะเพราหมูสับไข่ดาว</Text>
-            <Text style={styles.mealTime}>มื้อเที่ยง • โหวตชนะจากห้อง KIN482</Text>
-          </View>
-          <View style={styles.mealCalorie}>
-            <Text style={styles.mealKcal}>630</Text>
-            <Text style={styles.mealUnit}>kcal</Text>
-          </View>
+        <View style={styles.mealHeader}>
+          <Text style={styles.cardTitle}>มื้อที่บันทึกวันนี้ ({logs.length})</Text>
+          <TouchableOpacity
+            style={styles.addSmallBtn}
+            onPress={() => setShowAddModal(true)}
+            activeOpacity={0.7}
+          >
+            <Text style={styles.addSmallBtnText}>+ บันทึกมื้อเพิ่ม</Text>
+          </TouchableOpacity>
         </View>
 
-        <TouchableOpacity style={styles.extraBtn} onPress={handleAddExtra}>
-          <Text style={styles.extraBtnText}>+ เพิ่มท็อปปิ้ง (เช่น ไข่ดาว / ชานม)</Text>
-        </TouchableOpacity>
+        {loading ? (
+          <ActivityIndicator color="#FF6B35" style={{ marginVertical: 24 }} />
+        ) : logs.length === 0 ? (
+          <View style={styles.emptyLog}>
+            <Text style={styles.emptyLogText}>ยังไม่มีรายการที่บันทึกในวันนี้</Text>
+            <Text style={styles.emptyLogSub}>
+              เมื่อคุณกด "ฉันกินจานนี้" จากผลโหวต รายการจะถูกบันทึกที่นี่โดยอัตโนมัติ
+            </Text>
+          </View>
+        ) : (
+          logs.map((item) => (
+            <View key={item.id} style={styles.mealItem}>
+              <View style={styles.mealInfo}>
+                <Text style={styles.mealName}>
+                  {item.menus?.name_th || 'มื้ออาหาร'}
+                </Text>
+                <Text style={styles.mealTime}>
+                  {new Date(item.logged_at).toLocaleTimeString('th-TH', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}{' '}
+                  • โปรตีน {item.total_protein_g}g
+                  {item.extra_calories > 0 && ` (+ท็อปปิ้ง ${item.extra_calories} kcal)`}
+                </Text>
+              </View>
+              <View style={styles.mealCalorie}>
+                <Text style={styles.mealKcal}>{item.total_calories}</Text>
+                <Text style={styles.mealUnit}>kcal</Text>
+              </View>
+            </View>
+          ))
+        )}
       </View>
+
+      {/* Quick Add Modal */}
+      <Modal visible={showAddModal} transparent animationType="slide">
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalSheet}>
+            <Text style={styles.modalTitle}>บันทึกมื้ออาหารเพิ่มเติม</Text>
+            <Text style={styles.modalSub}>เลือกเมนูที่รับประทานเพื่อบันทึกคุณค่าทางโภชนาการ</Text>
+
+            <ScrollView style={{ maxHeight: 220, marginVertical: 12 }}>
+              {availableMenus.map(m => (
+                <TouchableOpacity
+                  key={m.id}
+                  style={[
+                    styles.menuChoice,
+                    selectedMenuId === m.id && styles.menuChoiceSelected,
+                  ]}
+                  onPress={() => setSelectedMenuId(m.id)}
+                  activeOpacity={0.7}
+                >
+                  <Text
+                    style={[
+                      styles.menuChoiceText,
+                      selectedMenuId === m.id && styles.menuChoiceTextSelected,
+                    ]}
+                  >
+                    {m.name_th} ({m.calories} kcal)
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+
+            <Text style={styles.inputLabel}>ท็อปปิ้งเพิ่มเติม (kcal):</Text>
+            <TextInput
+              style={styles.modalInput}
+              keyboardType="number-pad"
+              value={extraKcal}
+              onChangeText={setExtraKcal}
+              placeholder="0"
+              placeholderTextColor="#9CA3AF"
+            />
+
+            <View style={styles.modalButtons}>
+              <TouchableOpacity
+                style={styles.modalCancelBtn}
+                onPress={() => setShowAddModal(false)}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.modalCancelBtnText}>ยกเลิก</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.modalConfirmBtn}
+                onPress={handleQuickAdd}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.modalConfirmBtnText}>บันทึกข้อมูล</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 }
@@ -86,51 +279,101 @@ export default function NutritionScreen() {
 const styles = StyleSheet.create({
   scrollContainer: {
     flex: 1,
-    backgroundColor: '#FFFDF9',
+    backgroundColor: '#FAFAF8',
   },
   container: {
-    padding: 20,
+    padding: 18,
     paddingBottom: 40,
+    backgroundColor: 'transparent',
   },
   header: {
-    marginVertical: 12,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginVertical: 10,
+    backgroundColor: 'transparent',
+  },
+  headerTitles: {
+    flex: 1,
     backgroundColor: 'transparent',
   },
   title: {
-    fontSize: 24,
+    fontSize: 22,
     fontWeight: '800',
-    color: '#2B2D42',
+    color: '#111827',
   },
   subtitle: {
     fontSize: 13,
-    color: '#8D99AE',
-    marginTop: 4,
+    color: '#6B7280',
+    marginTop: 2,
+  },
+  refreshBtn: {
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+  },
+  refreshBtnText: {
+    color: '#374151',
+    fontWeight: '600',
+    fontSize: 12,
+  },
+  userBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: '#E8E5E1',
+    gap: 8,
+  },
+  userBarLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#6B7280',
+  },
+  userInput: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#FF6B35',
   },
   card: {
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
-    padding: 18,
+    padding: 16,
     marginBottom: 16,
-    shadowColor: '#2B2D42',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 2,
     borderWidth: 1,
-    borderColor: '#F0E6DF',
+    borderColor: '#E8E5E1',
+    elevation: 1,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+    backgroundColor: 'transparent',
   },
   cardTitle: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#2B2D42',
-    marginBottom: 12,
+    color: '#111827',
+  },
+  dateBadge: {
+    fontSize: 12,
+    color: '#6B7280',
+    fontWeight: '600',
   },
   calorieStats: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 16,
-    marginVertical: 8,
+    marginVertical: 12,
     backgroundColor: 'transparent',
   },
   calorieBox: {
@@ -145,39 +388,41 @@ const styles = StyleSheet.create({
   calorieTarget: {
     fontSize: 32,
     fontWeight: '800',
-    color: '#8D99AE',
-  },
-  calorieSlash: {
-    fontSize: 28,
-    color: '#E2D5CC',
-    fontWeight: '300',
+    color: '#111827',
   },
   calorieLabel: {
     fontSize: 12,
-    color: '#8D99AE',
+    color: '#6B7280',
     marginTop: 2,
   },
+  calorieSlash: {
+    fontSize: 26,
+    color: '#D1D5DB',
+    marginHorizontal: 16,
+    fontWeight: '300',
+  },
   progressBarBg: {
-    height: 12,
-    borderRadius: 6,
-    backgroundColor: '#F0E6DF',
+    height: 10,
+    backgroundColor: '#F3F4F6',
+    borderRadius: 5,
     overflow: 'hidden',
-    marginTop: 12,
+    marginVertical: 6,
   },
   progressBarFill: {
     height: '100%',
     backgroundColor: '#FF6B35',
-    borderRadius: 6,
+    borderRadius: 5,
   },
   progressSubtext: {
     fontSize: 12,
-    color: '#8D99AE',
+    color: '#6B7280',
     textAlign: 'center',
-    marginTop: 8,
+    marginTop: 4,
   },
   macroRow: {
     flexDirection: 'row',
     justifyContent: 'space-around',
+    marginTop: 12,
     backgroundColor: 'transparent',
   },
   macroItem: {
@@ -185,34 +430,79 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   macroVal: {
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: '800',
   },
   macroName: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#111827',
+    marginTop: 2,
+  },
+  macroTarget: {
+    fontSize: 11,
+    color: '#9CA3AF',
+    marginTop: 2,
+  },
+  mealHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+    backgroundColor: 'transparent',
+  },
+  addSmallBtn: {
+    backgroundColor: '#FFF2EB',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#FFD4C2',
+  },
+  addSmallBtnText: {
+    color: '#FF6B35',
     fontSize: 12,
-    color: '#8D99AE',
+    fontWeight: '700',
+  },
+  emptyLog: {
+    alignItems: 'center',
+    paddingVertical: 24,
+    backgroundColor: 'transparent',
+  },
+  emptyLogText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#374151',
     marginTop: 4,
+  },
+  emptyLogSub: {
+    fontSize: 12,
+    color: '#9CA3AF',
+    textAlign: 'center',
+    marginTop: 4,
+    paddingHorizontal: 12,
   },
   mealItem: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 10,
+    paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#F4ECE6',
+    borderBottomColor: '#F3F4F6',
     backgroundColor: 'transparent',
   },
   mealInfo: {
+    flex: 1,
     backgroundColor: 'transparent',
   },
   mealName: {
     fontSize: 15,
-    fontWeight: '700',
-    color: '#2B2D42',
+    fontWeight: '600',
+    color: '#111827',
   },
   mealTime: {
     fontSize: 12,
-    color: '#8D99AE',
+    color: '#6B7280',
     marginTop: 2,
   },
   mealCalorie: {
@@ -220,26 +510,100 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   mealKcal: {
-    fontSize: 18,
-    fontWeight: '800',
+    fontSize: 17,
+    fontWeight: '700',
     color: '#FF6B35',
   },
   mealUnit: {
     fontSize: 11,
-    color: '#8D99AE',
+    color: '#9CA3AF',
   },
-  extraBtn: {
-    marginTop: 12,
-    paddingVertical: 10,
-    backgroundColor: '#FFF5EE',
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'flex-end',
+  },
+  modalSheet: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    padding: 20,
+    paddingBottom: 36,
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#111827',
+  },
+  modalSub: {
+    fontSize: 13,
+    color: '#6B7280',
+    marginTop: 2,
+  },
+  menuChoice: {
+    padding: 11,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    marginBottom: 6,
+    backgroundColor: '#FAFAF8',
+  },
+  menuChoiceSelected: {
+    backgroundColor: '#FFF2EB',
+    borderColor: '#FF6B35',
+  },
+  menuChoiceText: {
+    fontSize: 14,
+    color: '#374151',
+    fontWeight: '500',
+  },
+  menuChoiceTextSelected: {
+    fontWeight: '700',
+    color: '#FF6B35',
+  },
+  inputLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#374151',
+    marginTop: 8,
+    marginBottom: 4,
+  },
+  modalInput: {
+    backgroundColor: '#FAFAF8',
+    borderWidth: 1,
+    borderColor: '#D1D5DB',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    fontSize: 15,
+    color: '#111827',
+  },
+  modalButtons: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 16,
+    backgroundColor: 'transparent',
+  },
+  modalCancelBtn: {
+    flex: 1,
+    backgroundColor: '#F3F4F6',
+    paddingVertical: 12,
     borderRadius: 10,
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#FFD9C6',
   },
-  extraBtnText: {
-    color: '#FF6B35',
-    fontSize: 13,
+  modalCancelBtnText: {
+    color: '#4B5563',
+    fontWeight: '600',
+  },
+  modalConfirmBtn: {
+    flex: 1,
+    backgroundColor: '#FF6B35',
+    paddingVertical: 12,
+    borderRadius: 10,
+    alignItems: 'center',
+  },
+  modalConfirmBtnText: {
+    color: '#FFFFFF',
     fontWeight: '700',
   },
 });

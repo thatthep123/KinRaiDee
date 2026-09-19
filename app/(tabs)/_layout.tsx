@@ -1,4 +1,4 @@
-﻿import React from 'react';
+import React from 'react';
 import { Tabs } from 'expo-router';
 import { Text } from 'react-native';
 import Colors from '@/constants/Colors';
@@ -36,6 +36,16 @@ export default function TabLayout() {
           headerTitle: '🍽️ KinRaiDee',
           tabBarIcon: ({ color }) => (
             <Text style={{ fontSize: 20 }}>🎲</Text>
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="decks"
+        options={{
+          title: 'สำรับ (Decks)',
+          headerTitle: '🎴 จัดการสำรับอาหาร',
+          tabBarIcon: ({ color }) => (
+            <Text style={{ fontSize: 20 }}>🎴</Text>
           ),
         }}
       />
