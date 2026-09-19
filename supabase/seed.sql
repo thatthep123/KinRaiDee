@@ -35,7 +35,18 @@ VALUES
 ('b0000007-0000-0000-0000-000000000007', 'ข้าวซอยไก่เชียงใหม่', 'Northern Thai Curried Noodles with Chicken', 'noodle', 'https://mlwedcunucaamfygxwzp.supabase.co/storage/v1/object/public/dish-images/dishes/khao_soi.jpg', ARRAY['chicken', 'noodle', 'spicy', 'halal'], 580, 30.0, 55.0, 24.0, 1120, false),
 ('b0000008-0000-0000-0000-000000000008', 'บะหมี่เกี๊ยวกุ้งหมูแดงแห้ง', 'Egg Noodles with Shrimp Wonton & Pork', 'noodle', 'https://images.unsplash.com/photo-1612927601601-6638404737ce?w=600', ARRAY['pork', 'seafood', 'prawn', 'noodle', 'budget_friendly', 'no_spicy'], 460, 24.0, 60.0, 12.0, 870, true),
 ('b0000009-0000-0000-0000-000000000009', 'ข้าวมันไก่ทอดน้ำจิ้มแจ่ว', 'Crispy Fried Chicken with Oily Rice', 'street_food', 'https://images.unsplash.com/photo-1626082927389-6cd097cdc6ec?w=600', ARRAY['chicken', 'budget_friendly', 'halal'], 640, 26.0, 69.0, 27.0, 920, false)
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT (id) DO UPDATE SET
+  name_th = EXCLUDED.name_th,
+  name_en = EXCLUDED.name_en,
+  category = EXCLUDED.category,
+  image_url = EXCLUDED.image_url,
+  tags = EXCLUDED.tags,
+  calories = EXCLUDED.calories,
+  protein_g = EXCLUDED.protein_g,
+  carbs_g = EXCLUDED.carbs_g,
+  fat_g = EXCLUDED.fat_g,
+  sodium_mg = EXCLUDED.sodium_mg,
+  is_neutral_dish = EXCLUDED.is_neutral_dish;
 
 -- 3. สำรับที่ 2: สายคลีน & สุขภาพ
 INSERT INTO public.decks (id, title, deck_code, description, is_public)
