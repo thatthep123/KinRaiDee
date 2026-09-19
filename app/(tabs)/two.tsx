@@ -80,9 +80,10 @@ export default function NutritionScreen() {
   const TARGET_CALORIES = 2000;
   const progressPercent = Math.min(100, Math.round((totalCalories / TARGET_CALORIES) * 100));
 
-  const handlePressAddMeal = () => {
+  const handlePressAddMeal = async () => {
     feedback.selection();
-    if (!currentUser) {
+    const user = currentUser || (await getSessionUser());
+    if (!user) {
       setShowAuthModal(true);
       return;
     }

@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { StyleSheet, TouchableOpacity, Image, ScrollView, Alert } from 'react-native';
 import { Text, View } from '@/components/Themed';
 import { Menu } from '@/lib/types';
 import { logDailyMeal, rerollRoom, getSessionUser } from '@/lib/api';
+import { supabase } from '@/lib/supabase';
 import { feedback } from '@/lib/feedback';
 import AuthModal from '@/components/AuthModal';
 
@@ -34,6 +35,21 @@ export default function MatchCelebration({
   const [isLogged, setIsLogged] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
+  const [currentUser, setCurrentUser] = useState<any>(null);
+
+  useEffect(() => {
+    getSessionUser().then((u) => {
+      if (u) setCurrentUser(u);
+    });
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setCurrentUser(session?.user || null);
+    });
+
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, []);
 
   const toggleTopping = (id: string) => {
     feedback.light();
@@ -80,7 +96,7 @@ export default function MatchCelebration({
   };
 
   const handleLogMeal = async () => {
-    const user = await getSessionUser();
+    const user = currentUser || (await getSessionUser());
     if (!user) {
       feedback.selection();
       setShowAuthModal(true);
@@ -189,8 +205,9 @@ export default function MatchCelebration({
         onClose={() => setShowAuthModal(false)}
         title="เข้าสู่ระบบเพื่อบันทึกมื้ออาหาร"
         subtitle={`สร้างบัญชีหรือเข้าสู่ระบบเพื่อบันทึก ${menu.name_th} (${totalCalories} kcal) เข้าสู่ประวัติสุขภาพส่วนตัวของคุณ`}
-        onSuccess={async () => {
+        onSuccess={async (user) => {
           setShowAuthModal(false);
+          setCurrentUser(user);
           await executeSaveMeal();
         }}
       />

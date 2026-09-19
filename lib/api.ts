@@ -472,13 +472,21 @@ export async function createCustomDeck(params: {
 
 // 17. Supabase Authentication Helpers
 export async function getSessionUser() {
-  const { data: { user } } = await supabase.auth.getUser();
-  return user;
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session?.user) return session.user;
+    const { data: { user } } = await supabase.auth.getUser();
+    return user || null;
+  } catch (err) {
+    console.error('Error fetching session user:', err);
+    return null;
+  }
 }
 
 export async function signInWithEmail(email: string, password: string) {
+  const cleanEmail = email.trim().toLowerCase();
   const { data, error } = await supabase.auth.signInWithPassword({
-    email: email.trim(),
+    email: cleanEmail,
     password,
   });
   if (error) throw error;
@@ -486,11 +494,28 @@ export async function signInWithEmail(email: string, password: string) {
 }
 
 export async function signUpWithEmail(email: string, password: string) {
+  const cleanEmail = email.trim().toLowerCase();
   const { data, error } = await supabase.auth.signUp({
-    email: email.trim(),
+    email: cleanEmail,
     password,
   });
   if (error) throw error;
+
+  // If session was not immediately issued, sign in automatically
+  if (!data.session) {
+    try {
+      const { data: signInData, error: signInErr } = await supabase.auth.signInWithPassword({
+        email: cleanEmail,
+        password,
+      });
+      if (!signInErr && signInData.user) {
+        return signInData.user;
+      }
+    } catch {
+      // Ignore fallback error
+    }
+  }
+
   return data.user;
 }
 
