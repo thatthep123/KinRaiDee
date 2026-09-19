@@ -10,15 +10,20 @@ import {
 } from 'react-native';
 import { Text, View } from '@/components/Themed';
 import { DailyLog, Menu } from '@/lib/types';
-import { getDailyLogs, logDailyMeal } from '@/lib/api';
+import { getDailyLogs, logDailyMeal, getSessionUser, signOutUser } from '@/lib/api';
 import { supabase } from '@/lib/supabase';
 import { feedback } from '@/lib/feedback';
+import AuthModal from '@/components/AuthModal';
 
 export default function NutritionScreen() {
   const [logs, setLogs] = useState<DailyLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [userNickname, setUserNickname] = useState('นักชิมสายลุย');
+
+  // Supabase Auth State
+  const [currentUser, setCurrentUser] = useState<any>(null);
+  const [showAuthModal, setShowAuthModal] = useState(false);
 
   // Quick Add Meal Modal
   const [showAddModal, setShowAddModal] = useState(false);
@@ -27,14 +32,29 @@ export default function NutritionScreen() {
   const [extraKcal, setExtraKcal] = useState('0');
 
   useEffect(() => {
+    // Check current auth session
+    getSessionUser().then((user) => {
+      setCurrentUser(user);
+    });
+
+    // Listen for auth state changes
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setCurrentUser(session?.user || null);
+      fetchLogs();
+    });
+
     fetchLogs();
     fetchMenus();
+
+    return () => {
+      subscription.unsubscribe();
+    };
   }, [userNickname]);
 
   const fetchLogs = async () => {
     try {
       setRefreshing(true);
-      const data = await getDailyLogs(userNickname);
+      const data = await getDailyLogs(currentUser?.id || userNickname);
       setLogs(data);
     } catch (err) {
       console.error(err);
@@ -60,6 +80,27 @@ export default function NutritionScreen() {
   const TARGET_CALORIES = 2000;
   const progressPercent = Math.min(100, Math.round((totalCalories / TARGET_CALORIES) * 100));
 
+  const handlePressAddMeal = () => {
+    feedback.selection();
+    if (!currentUser) {
+      setShowAuthModal(true);
+      return;
+    }
+    setShowAddModal(true);
+  };
+
+  const handleSignOut = async () => {
+    feedback.selection();
+    try {
+      await signOutUser();
+      setCurrentUser(null);
+      Alert.alert('ออกจากระบบแล้ว', 'คุณกลับสู่โหมดผู้ใช้งานทั่วไป (Guest)');
+      fetchLogs();
+    } catch (err: any) {
+      Alert.alert('ผิดพลาด', err?.message || 'ไม่สามารถออกจากระบบได้');
+    }
+  };
+
   const handleQuickAdd = async () => {
     const chosen = availableMenus.find(m => m.id === selectedMenuId);
     if (!chosen) return;
@@ -68,7 +109,7 @@ export default function NutritionScreen() {
     try {
       const addedKcal = parseInt(extraKcal, 10) || 0;
       await logDailyMeal(
-        userNickname,
+        currentUser?.id || userNickname,
         chosen.id,
         addedKcal,
         chosen.calories,
@@ -96,17 +137,40 @@ export default function NutritionScreen() {
         </TouchableOpacity>
       </View>
 
-      {/* User Nickname Bar */}
-      <View style={styles.userBar}>
-        <Text style={styles.userBarLabel}>ผู้ใช้งาน:</Text>
-        <TextInput
-          style={styles.userInput}
-          value={userNickname}
-          onChangeText={setUserNickname}
-          placeholder="ระบุชื่อของคุณ"
-          placeholderTextColor="#9CA3AF"
-        />
-      </View>
+      {/* User Profile / Auth Status Card */}
+      {currentUser ? (
+        <View style={styles.profileCard}>
+          <View style={styles.profileAvatarBox}>
+            <Text style={{ fontSize: 22 }}>👤</Text>
+          </View>
+          <View style={styles.profileInfo}>
+            <Text style={styles.profileStatusBadge}>✓ บัญชีที่เชื่อมต่อแล้ว</Text>
+            <Text style={styles.profileEmail} numberOfLines={1}>{currentUser.email}</Text>
+          </View>
+          <TouchableOpacity style={styles.logoutBtn} onPress={handleSignOut} activeOpacity={0.7}>
+            <Text style={styles.logoutBtnText}>ออก</Text>
+          </TouchableOpacity>
+        </View>
+      ) : (
+        <View style={styles.guestBannerCard}>
+          <View style={styles.guestBannerTextCol}>
+            <Text style={styles.guestBannerTitle}>💡 ใช้งานแบบ Guest</Text>
+            <Text style={styles.guestBannerSub}>
+              เข้าสู่ระบบเพื่อบันทึกประวัติโภชนาการของคุณอย่างถาวร
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={styles.guestLoginBtn}
+            onPress={() => {
+              feedback.selection();
+              setShowAuthModal(true);
+            }}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.guestLoginBtnText}>เข้าสู่ระบบ</Text>
+          </TouchableOpacity>
+        </View>
+      )}
 
       {/* Daily Progress Card */}
       <View style={styles.card}>
@@ -172,7 +236,7 @@ export default function NutritionScreen() {
           <Text style={styles.cardTitle}>มื้อที่บันทึกวันนี้ ({logs.length})</Text>
           <TouchableOpacity
             style={styles.addSmallBtn}
-            onPress={() => setShowAddModal(true)}
+            onPress={handlePressAddMeal}
             activeOpacity={0.7}
           >
             <Text style={styles.addSmallBtnText}>+ บันทึกมื้อเพิ่ม</Text>
@@ -272,6 +336,20 @@ export default function NutritionScreen() {
           </View>
         </View>
       </Modal>
+
+      {/* Action Gating Auth Modal */}
+      <AuthModal
+        visible={showAuthModal}
+        onClose={() => setShowAuthModal(false)}
+        title="เข้าสู่ระบบเพื่อบันทึกมื้ออาหาร"
+        subtitle="เข้าสู่ระบบหรือสร้างบัญชีใหม่เพื่อเริ่มบันทึกสารอาหารและประวัติสุขภาพของคุณ"
+        onSuccess={(user) => {
+          setShowAuthModal(false);
+          setCurrentUser(user);
+          // Auto-resume: open the quick add meal modal immediately
+          setShowAddModal(true);
+        }}
+      />
     </ScrollView>
   );
 }
@@ -604,6 +682,94 @@ const styles = StyleSheet.create({
   },
   modalConfirmBtnText: {
     color: '#FFFFFF',
+    fontWeight: '700',
+  },
+  profileCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 12,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: '#EFEAE6',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 4,
+    elevation: 1,
+  },
+  profileAvatarBox: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#FFF2EB',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+  },
+  profileInfo: {
+    flex: 1,
+    backgroundColor: 'transparent',
+  },
+  profileStatusBadge: {
+    fontSize: 10,
+    color: '#0F766E',
+    fontWeight: '700',
+    marginBottom: 2,
+  },
+  profileEmail: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#1F2937',
+  },
+  logoutBtn: {
+    backgroundColor: '#F3F4F6',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  logoutBtnText: {
+    fontSize: 12,
+    color: '#6B7280',
+    fontWeight: '600',
+  },
+  guestBannerCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#FFF8F0',
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: '#FED7AA',
+  },
+  guestBannerTextCol: {
+    flex: 1,
+    backgroundColor: 'transparent',
+    marginRight: 8,
+  },
+  guestBannerTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#EA580C',
+    marginBottom: 2,
+  },
+  guestBannerSub: {
+    fontSize: 11,
+    color: '#78716C',
+    lineHeight: 16,
+  },
+  guestLoginBtn: {
+    backgroundColor: '#FF6B35',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  guestLoginBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
     fontWeight: '700',
   },
 });

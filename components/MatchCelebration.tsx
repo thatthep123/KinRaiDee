@@ -2,8 +2,9 @@ import React, { useState } from 'react';
 import { StyleSheet, TouchableOpacity, Image, ScrollView, Alert } from 'react-native';
 import { Text, View } from '@/components/Themed';
 import { Menu } from '@/lib/types';
-import { logDailyMeal, rerollRoom } from '@/lib/api';
+import { logDailyMeal, rerollRoom, getSessionUser } from '@/lib/api';
 import { feedback } from '@/lib/feedback';
+import AuthModal from '@/components/AuthModal';
 
 interface MatchCelebrationProps {
   menu: Menu;
@@ -32,6 +33,7 @@ export default function MatchCelebration({
   const [selectedToppings, setSelectedToppings] = useState<string[]>([]);
   const [isLogged, setIsLogged] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showAuthModal, setShowAuthModal] = useState(false);
 
   const toggleTopping = (id: string) => {
     feedback.light();
@@ -53,7 +55,7 @@ export default function MatchCelebration({
   const totalCalories = menu.calories + extraCalories;
   const totalProtein = Number(menu.protein_g) + extraProtein;
 
-  const handleLogMeal = async () => {
+  const executeSaveMeal = async () => {
     setIsSubmitting(true);
     feedback.success();
     try {
@@ -67,14 +69,24 @@ export default function MatchCelebration({
       setIsLogged(true);
       if (onLoggedSuccess) onLoggedSuccess();
       Alert.alert(
-        'บันทึกเรียบร้อย',
-        `บันทึก "${menu.name_th}" (${totalCalories} kcal) ลงในสมุดสุขภาพประจำวันแล้ว`
+        'บันทึกสุขภาพเรียบร้อย 🎉',
+        `บันทึก "${menu.name_th}" (${totalCalories} kcal) ลงในประวัติส่วนตัวของคุณแล้ว`
       );
     } catch (err: any) {
       Alert.alert('ผิดพลาด', err?.message || 'ไม่สามารถบันทึกได้');
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleLogMeal = async () => {
+    const user = await getSessionUser();
+    if (!user) {
+      feedback.selection();
+      setShowAuthModal(true);
+      return;
+    }
+    await executeSaveMeal();
   };
 
   const handleReroll = async () => {
@@ -170,6 +182,18 @@ export default function MatchCelebration({
           <Text style={styles.exitButtonText}>กลับหน้าหลัก</Text>
         </TouchableOpacity>
       </View>
+
+      {/* Action Gating Auth Modal */}
+      <AuthModal
+        visible={showAuthModal}
+        onClose={() => setShowAuthModal(false)}
+        title="เข้าสู่ระบบเพื่อบันทึกมื้ออาหาร"
+        subtitle={`สร้างบัญชีหรือเข้าสู่ระบบเพื่อบันทึก ${menu.name_th} (${totalCalories} kcal) เข้าสู่ประวัติสุขภาพส่วนตัวของคุณ`}
+        onSuccess={async () => {
+          setShowAuthModal(false);
+          await executeSaveMeal();
+        }}
+      />
     </ScrollView>
   );
 }

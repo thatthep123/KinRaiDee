@@ -260,10 +260,14 @@ export async function logDailyMeal(
 ): Promise<DailyLog> {
   const totalCalories = baseCalories + extraCalories;
 
+  // Prefer authenticated user id if logged in
+  const { data: { user } } = await supabase.auth.getUser();
+  const effectiveIdentifier = user?.id || userIdentifier;
+
   const { data, error } = await supabase
     .from('users_daily_logs')
     .insert({
-      user_identifier: userIdentifier,
+      user_identifier: effectiveIdentifier,
       menu_id: menuId,
       extra_calories: extraCalories,
       total_calories: totalCalories,
@@ -280,13 +284,17 @@ export async function logDailyMeal(
 }
 
 // 11. Fetch Today's Logs for user
-export async function getDailyLogs(userIdentifier: string): Promise<DailyLog[]> {
+export async function getDailyLogs(userIdentifier?: string): Promise<DailyLog[]> {
   const today = new Date().toISOString().split('T')[0];
+
+  // Prefer authenticated user id if logged in
+  const { data: { user } } = await supabase.auth.getUser();
+  const effectiveIdentifier = user?.id || userIdentifier || 'guest';
 
   const { data, error } = await supabase
     .from('users_daily_logs')
     .select('*, menus(*)')
-    .eq('user_identifier', userIdentifier)
+    .eq('user_identifier', effectiveIdentifier)
     .eq('log_date', today)
     .order('logged_at', { ascending: false });
 
@@ -460,4 +468,33 @@ export async function createCustomDeck(params: {
     ...deck,
     dish_count: allMenuIds.length,
   };
+}
+
+// 17. Supabase Authentication Helpers
+export async function getSessionUser() {
+  const { data: { user } } = await supabase.auth.getUser();
+  return user;
+}
+
+export async function signInWithEmail(email: string, password: string) {
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email: email.trim(),
+    password,
+  });
+  if (error) throw error;
+  return data.user;
+}
+
+export async function signUpWithEmail(email: string, password: string) {
+  const { data, error } = await supabase.auth.signUp({
+    email: email.trim(),
+    password,
+  });
+  if (error) throw error;
+  return data.user;
+}
+
+export async function signOutUser() {
+  const { error } = await supabase.auth.signOut();
+  if (error) throw error;
 }
