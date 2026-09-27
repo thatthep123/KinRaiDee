@@ -356,7 +356,15 @@ export default function DecksScreen() {
               <View style={styles.deckCardHeader}>
                 <View style={styles.deckCardHeaderLeft}>
                   <Text style={styles.deckBadge}>
-                    {deck.deck_code === 'LUNCH-TOP' ? '🌟 แนะนำ' : '👥 ของผู้ใช้'}
+                    {deck.deck_code === 'LUNCH-TOP'
+                      ? '🌟 ยอดฮิต'
+                      : deck.deck_code === 'DECK-CLEAN'
+                      ? '🥗 สายคลีน'
+                      : deck.deck_code === 'DECK-ECO'
+                      ? '🌱 รักษ์โลก'
+                      : deck.deck_code === 'DECK-CNX'
+                      ? '🏔️ เชียงใหม่ Wongnai'
+                      : '👥 ของผู้ใช้'}
                   </Text>
                   <Text style={styles.deckCodeTag}>#{deck.deck_code}</Text>
                 </View>

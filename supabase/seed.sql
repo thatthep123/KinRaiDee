@@ -8,7 +8,8 @@ INSERT INTO public.decks (id, title, deck_code, description, is_public)
 VALUES 
 ('d1111111-1111-1111-1111-111111111111', 'เมนูยอดฮิตมื้อเที่ยง (Office & Campus Hits)', 'LUNCH-TOP', 'รวมเมนูอาหารจานด่วนยอดนิยมรอบรั้วมหาลัยและย่านออฟฟิศ', true),
 ('d2222222-2222-2222-2222-222222222222', 'สายคลีน & สุขภาพ (Clean & Healthy)', 'DECK-CLEAN', 'รวมเมนูแคลอรี่ต่ำ โปรตีนสูง สำหรับสายรักสุขภาพและคุมอาหาร', true),
-('d3333333-3333-3333-3333-333333333333', 'รักษ์โลก คาร์บอนต่ำ (Eco & Low Carbon)', 'DECK-ECO', 'รวมเมนูอาหารที่เป็นมิตรต่อสิ่งแวดล้อม ปล่อยคาร์บอนต่ำ ช่วยลดโลกร้อน', true)
+('d3333333-3333-3333-3333-333333333333', 'รักษ์โลก คาร์บอนต่ำ (Eco & Low Carbon)', 'DECK-ECO', 'รวมเมนูอาหารที่เป็นมิตรต่อสิ่งแวดล้อม ปล่อยคาร์บอนต่ำ ช่วยลดโลกร้อน', true),
+('d4444444-4444-4444-4444-444444444444', 'ร้านเด็ดเชียงใหม่ Wongnai Users'' Choice', 'DECK-CNX', 'รวม 10 เมนูเด็ดน่าลองจากสุดยอดร้านอาหารไทยและพื้นเมืองชื่อดังในเชียงใหม่ การันตีความอร่อยระดับ Wongnai Users'' Choice', true)
 ON CONFLICT (deck_code) DO NOTHING;
 
 -- 2. รายการเมนูอาหาร พร้อมคุณค่าทางโภชนาการ (Calories, Protein, Carbs, Fat, Sodium) และ Carbon Footprint (kg CO₂e)
@@ -57,7 +58,18 @@ VALUES
 ('c0000017-0000-0000-0000-000000000017', 'ผัดกะเพราปลาหมึกไข่ดาว', 'Spicy Basil Squid with Fried Egg', 'a-la-carte', 'https://mlwedcunucaamfygxwzp.supabase.co/storage/v1/object/public/dish-images/dishes/kraphao_pla_muek.jpg', ARRAY['seafood', 'spicy', 'quick', 'a-la-carte'], 560, 26.0, 64.0, 22.0, 1020, false, 2.20),
 ('c0000018-0000-0000-0000-000000000018', 'ข้าวผัดต้มยำทะเลกุ้งหมึก', 'Tom Yum Fried Rice with Seafood', 'fried-rice', 'https://mlwedcunucaamfygxwzp.supabase.co/storage/v1/object/public/dish-images/dishes/khao_phat_tom_yam.jpg', ARRAY['seafood', 'prawn', 'spicy', 'fried-rice'], 530, 24.0, 72.0, 16.0, 980, false, 2.40),
 ('c0000019-0000-0000-0000-000000000019', 'ข้าวหน้าหมูทอดคัตสึด้ง', 'Katsudon (Pork Cutlet Rice Bowl)', 'japanese', 'https://mlwedcunucaamfygxwzp.supabase.co/storage/v1/object/public/dish-images/dishes/katsudon.jpg', ARRAY['pork', 'japanese', 'comfort_food', 'no_spicy'], 690, 28.0, 85.0, 25.0, 1080, true, 4.40),
-('c0000020-0000-0000-0000-000000000020', 'ข้าวยำไก่แซ่บมะนาวสด', 'Spicy Crispy Chicken Rice Bowl', 'street_food', 'https://mlwedcunucaamfygxwzp.supabase.co/storage/v1/object/public/dish-images/dishes/khao_yam_kai_saap.jpg', ARRAY['chicken', 'spicy', 'halal', 'street_food', 'budget_friendly'], 590, 25.0, 68.0, 24.0, 1040, false, 2.10)
+('c0000020-0000-0000-0000-000000000020', 'ข้าวยำไก่แซ่บมะนาวสด', 'Spicy Crispy Chicken Rice Bowl', 'street_food', 'https://mlwedcunucaamfygxwzp.supabase.co/storage/v1/object/public/dish-images/dishes/khao_yam_kai_saap.jpg', ARRAY['chicken', 'spicy', 'halal', 'street_food', 'budget_friendly'], 590, 25.0, 68.0, 24.0, 1040, false, 2.10),
+-- ร้านอาหารไทยและพื้นเมืองยอดนิยมเชียงใหม่ (Wongnai Users' Choice Chiang Mai Listing)
+('d0000001-0000-0000-0000-000000000001', 'ข้าว 5 สีกับปลาทอดยำตะไคร้ (ร้านมีนา มีข้าว)', '5-Color Rice with Crispy Fish & Lemongrass Salad (Meena Rice Based Cuisine)', 'healthy', 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=800&q=80', ARRAY['northern', 'healthy', 'fish', 'low_carbon', 'no_spicy', 'wongnai_choice'], 520, 28.0, 65.0, 14.0, 620, false, 1.80),
+('d0000002-0000-0000-0000-000000000002', 'แกงฮังเลหมูนุ่มสูตรล้านนา (ร้านเฮือนใจ๋ยอง)', 'Lanna Slow-Cooked Pork Hung Lay Curry (Huen Jai Yong)', 'curry', 'https://images.unsplash.com/photo-1455619452474-d2be8b1e70cd?auto=format&fit=crop&w=800&q=80', ARRAY['northern', 'pork', 'curry', 'rich', 'wongnai_choice'], 560, 26.0, 22.0, 38.0, 950, false, 3.80),
+('d0000003-0000-0000-0000-000000000003', 'ลาบหมูคั่วสมุนไพรเมือง (ร้านเฮือนใจ๋ยอง)', 'Northern Spiced Roasted Pork Larb (Huen Jai Yong)', 'single_dish', 'https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=800&q=80', ARRAY['northern', 'pork', 'spicy', 'high_protein', 'wongnai_choice'], 420, 32.0, 12.0, 22.0, 890, false, 3.40),
+('d0000004-0000-0000-0000-000000000004', 'ชุดของว่างไทยโบราณ ช่อม่วง & ล่าเตียง (ครัวอาจารย์สายหยุด & หมอทราย)', 'Royal Thai Appetizer Platter - Chor Muang & La Tiang (Ajarn Saiyud Kitchen)', 'appetizer', 'https://images.unsplash.com/photo-1541544741938-0af808871cc0?auto=format&fit=crop&w=800&q=80', ARRAY['royal_thai', 'appetizer', 'no_spicy', 'low_carbon', 'wongnai_choice'], 380, 16.0, 48.0, 12.0, 540, true, 1.50),
+('d0000005-0000-0000-0000-000000000005', 'แกงคั่วหอยขมใบชะพลู (ร้านสามเสนวิลล่า เชียงใหม่)', 'River Snail Curry with Wild Betel Leaves (Samsen Villa Chiang Mai)', 'curry', 'https://images.unsplash.com/photo-1543339308-43e59d6b73a6?auto=format&fit=crop&w=800&q=80', ARRAY['curry', 'seafood', 'spicy', 'traditional', 'wongnai_choice'], 410, 22.0, 18.0, 24.0, 920, false, 2.10),
+('d0000006-0000-0000-0000-000000000006', 'ซี่โครงหมูอบไวน์แดงสูตรพิเศษ (ร้านบ้านลันได Baan Landai)', 'Signature Red Wine Braised Pork Ribs (Baan Landai Fine Thai)', 'single_dish', 'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=800&q=80', ARRAY['fine_thai', 'pork', 'comfort_food', 'wongnai_choice'], 620, 34.0, 24.0, 36.0, 880, false, 4.60),
+('d0000007-0000-0000-0000-000000000007', 'ข้าวซอยไก่น่องโตสูตรโบราณ (ข้าวซอยลำดวน ฟ้าฮ่าม)', 'Original Northern Chicken Khao Soi (Khao Soi Lamduan Faham)', 'noodle', 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?auto=format&fit=crop&w=800&q=80', ARRAY['northern', 'chicken', 'noodle', 'curry', 'spicy', 'halal', 'low_carbon', 'wongnai_choice'], 580, 30.0, 58.0, 24.0, 1150, false, 1.90),
+('d0000008-0000-0000-0000-000000000008', 'อ่องปูนา & แคบหมูน้ำพริกหนุ่ม (ร้านต๋องเต็มโต๊ะ นิมมาน)', 'Ong Pu (Crab Roe Dip) & Northern Nam Prik Num with Pork Crackling (Tong Tem Toh)', 'single_dish', 'https://images.unsplash.com/photo-1555126634-323283e090fa?auto=format&fit=crop&w=800&q=80', ARRAY['northern', 'pork', 'spicy', 'seafood', 'wongnai_choice'], 480, 20.0, 28.0, 28.0, 1050, false, 2.50),
+('d0000009-0000-0000-0000-000000000009', 'สลัดผลไม้ออร์แกนิคกุ้งย่าง (สวนผัก โอ้กะจู๋ เชียงใหม่)', 'Organic Fruit Salad with Grilled Prawns (Ohkajhu Organic Farm Chiang Mai)', 'healthy', 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?auto=format&fit=crop&w=800&q=80', ARRAY['healthy', 'salad', 'seafood', 'prawn', 'low_carbon', 'no_spicy', 'wongnai_choice'], 350, 24.0, 32.0, 10.0, 480, true, 1.60),
+('d0000010-0000-0000-0000-000000000010', 'ข้าวซอยเนื้อน่องลายตุ๋นกาดก้อม (ข้าวซอยลุงประกิจกาดก้อม)', 'Braised Beef Shank Khao Soi (Khao Soi Lung Prakit Kad Kom)', 'noodle', 'https://images.unsplash.com/photo-1582878826629-29b7ad1cdc43?auto=format&fit=crop&w=800&q=80', ARRAY['northern', 'beef', 'noodle', 'curry', 'spicy', 'wongnai_choice'], 610, 35.0, 56.0, 26.0, 1280, false, 16.50)
 ON CONFLICT (id) DO UPDATE SET
   name_th = EXCLUDED.name_th,
   name_en = EXCLUDED.name_en,
@@ -89,4 +101,22 @@ INSERT INTO public.deck_menus (deck_id, menu_id)
 SELECT 'd3333333-3333-3333-3333-333333333333', id
 FROM public.menus
 WHERE tags && ARRAY['low_carbon'] OR carbon_kg_co2e <= 2.00
+ON CONFLICT DO NOTHING;
+
+-- 6. แมปเมนูเชียงใหม่ Wongnai Users' Choice เข้าสู่สำรับ (DECK-CNX)
+INSERT INTO public.deck_menus (deck_id, menu_id)
+SELECT 'd4444444-4444-4444-4444-444444444444', id
+FROM public.menus
+WHERE id IN (
+  'd0000001-0000-0000-0000-000000000001',
+  'd0000002-0000-0000-0000-000000000002',
+  'd0000003-0000-0000-0000-000000000003',
+  'd0000004-0000-0000-0000-000000000004',
+  'd0000005-0000-0000-0000-000000000005',
+  'd0000006-0000-0000-0000-000000000006',
+  'd0000007-0000-0000-0000-000000000007',
+  'd0000008-0000-0000-0000-000000000008',
+  'd0000009-0000-0000-0000-000000000009',
+  'd0000010-0000-0000-0000-000000000010'
+)
 ON CONFLICT DO NOTHING;
