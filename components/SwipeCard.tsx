@@ -10,6 +10,7 @@ import {
 import { Text, View } from '@/components/Themed';
 import { Menu } from '@/lib/types';
 import { feedback } from '@/lib/feedback';
+import { getEcoTier } from '@/lib/sustainability';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const SWIPE_THRESHOLD = SCREEN_WIDTH * 0.28;
@@ -22,6 +23,7 @@ interface SwipeCardProps {
 }
 
 export default function SwipeCard({ menu, onSwipe, onOpenNutrition }: SwipeCardProps) {
+  const ecoTier = getEcoTier(menu.carbon_kg_co2e ?? 2.5);
   const pan = useRef(new Animated.ValueXY()).current;
 
   const panResponder = useRef(
@@ -137,13 +139,18 @@ export default function SwipeCard({ menu, onSwipe, onOpenNutrition }: SwipeCardP
           style={styles.image}
           resizeMode="cover"
         />
-        {/* Quick Nutrition Badges */}
+        {/* Quick Nutrition & Eco Badges */}
         <View style={styles.badgeOverlay}>
           <View style={styles.calBadge}>
             <Text style={styles.calBadgeText}>{menu.calories} kcal</Text>
           </View>
           <View style={styles.proteinBadge}>
             <Text style={styles.proteinBadgeText}>โปรตีน {menu.protein_g}g</Text>
+          </View>
+          <View style={[styles.ecoBadge, { backgroundColor: ecoTier.bg, borderColor: ecoTier.color }]}>
+            <Text style={[styles.ecoBadgeText, { color: ecoTier.color }]}>
+              {ecoTier.emoji} {menu.carbon_kg_co2e !== undefined ? `${menu.carbon_kg_co2e}kg CO₂` : ecoTier.badgeLabel}
+            </Text>
           </View>
         </View>
       </View>
@@ -172,6 +179,11 @@ export default function SwipeCard({ menu, onSwipe, onOpenNutrition }: SwipeCardP
 
         {/* Tags */}
         <View style={styles.tagsRow}>
+          {(menu.tags?.includes('low_carbon') || ecoTier.tier === 'A') && (
+            <View style={[styles.tagPill, styles.greenEcoTagPill]}>
+              <Text style={styles.greenEcoTagText}>🌱 Low CO₂</Text>
+            </View>
+          )}
           {menu.tags?.slice(0, 3).map((t, idx) => (
             <View key={idx} style={styles.tagPill}>
               <Text style={styles.tagPillText}>{t}</Text>
@@ -241,6 +253,18 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     fontSize: 13,
   },
+  ecoBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  ecoBadgeText: {
+    fontWeight: '700',
+    fontSize: 12,
+  },
   infoWrapper: {
     padding: 16,
     backgroundColor: '#FFFFFF',
@@ -306,6 +330,16 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     color: '#047857',
+  },
+  greenEcoTagPill: {
+    backgroundColor: '#DCFCE7',
+    borderWidth: 1,
+    borderColor: '#86EFAC',
+  },
+  greenEcoTagText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#16A34A',
   },
   stamp: {
     position: 'absolute',

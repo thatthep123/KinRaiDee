@@ -1,4 +1,4 @@
-﻿# 📋 KinRaiDee - Project Specifications & Functional Requirements
+# 📋 KinRaiDee - Project Specifications & Functional Requirements
 
 ## 1. ขอบเขตระบบ (System Scope)
 KinRaiDee มุ่งเน้นการแก้ปัญหา 2 มิติหลัก:
@@ -45,9 +45,18 @@ KinRaiDee มุ่งเน้นการแก้ปัญหา 2 มิต�
 * **FR-5.2 Photo Upload:** ถ่ายรูปหรือเลือกรูปอาหาร อัปโหลดขึ้น Supabase Storage Bucket `dish-images`
 * **FR-5.3 Deck Sharing:** แชร์ Deck Code ให้เพื่อนนำไปเล่นในห้องของกลุ่มตนเองได้
 
+### FR-6: ความยั่งยืนระดับสากลและป้องกันขยะอาหาร (Global Sustainability: Carbon Footprint & Food Waste Prevention)
+* **FR-6.1 Carbon Footprint Indicator:** ทุกเมนูจัดเก็บและแสดงค่าก๊าซเรือนกระจก `carbon_kg_co2e` (kg CO₂e) พร้อม Eco-Tier Badge (🟢 เกรด A คาร์บอนต่ำ / 🟡 เกรด B ปานกลาง / 🔴 เกรด C สูง)
+* **FR-6.2 Collaborative Low Carbon Filter:** ตัวกรอง Veto "🌿 รักษ์โลก (Low CO₂)" ในห้องสุ่ม ช่วยให้กลุ่มเพื่อนคัดกรองเฉพาะเมนูที่เป็นมิตรต่อสิ่งแวดล้อม
+* **FR-6.3 Smart Portion Control:** หน้าบันทึกมื้ออาหารเปิดให้เลือก "ลดข้าว/พอดีอิ่ม" ช่วยลดพลังงานส่วนเกินและป้องกันเศษอาหารเหลือทิ้ง
+* **FR-6.4 Zero Waste Pledge & Tracking:** กลไกสัญญาใจ "🍽️ ทานหมดเกลี้ยง (Zero Waste Plate)" คำนวณปริมาณขยะอาหารที่ช่วยป้องกันได้จริง (~160-220g ต่อมื้อ) ช่วยลดการเกิดก๊าซมีเทน
+* **FR-6.5 Daily Eco Impact Dashboard:** แดชบอร์ดสรุปผลกระทบสิ่งแวดล้อมประจำวันในหน้าสุขภาพ แสดงคาร์บอนสะสม, ปริมาณขยะอาหารที่ป้องกันได้, และระยะทางขับรถยนต์เทียบเท่า
+* **FR-6.6 Thematic Eco Deck & Custom Dish Auto-Estimation:** มีสำรับอาหารคาร์บอนต่ำ `DECK-ECO` และระบบคำนวณคาร์บอนฟุตพริ้นท์อัตโนมัติตามส่วนผสมเมื่อสร้างเมนูใหม่
+
 ---
 
 ## 3. ข้อกำหนดที่ไม่ใช่เชิงฟังก์ชัน (Non-Functional Requirements)
 * **Performance:** ความหน่วงในการกระจาย Realtime Broadcast ระหว่างผู้ใช้ไม่เกิน 500ms
 * **Reliability:** รองรับการปัดพร้อมกันของผู้ใช้หลายคน (Concurrency) โดยข้อมูลคะแนนไม่สูญหาย
 * **Usability:** UI ออกแบบตามหลัก Thumb Zone บนสมาร์ทโฟน ใช้งานมือเดียวได้สะดวก
+

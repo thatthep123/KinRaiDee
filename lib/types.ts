@@ -11,6 +11,7 @@ export interface Menu {
   fat_g: number;
   sodium_mg: number;
   is_neutral_dish: boolean;
+  carbon_kg_co2e?: number;
 }
 
 export interface Deck {
@@ -35,6 +36,7 @@ export interface CustomDishInput {
   sodium_mg: number;
   tags: string[];
   is_neutral_dish?: boolean;
+  carbon_kg_co2e?: number;
 }
 
 export type RoomStatus = 'lobby' | 'swiping' | 'matched' | 'finished';
@@ -78,6 +80,10 @@ export interface DailyLog {
   extra_calories: number;
   total_calories: number;
   total_protein_g: number;
+  is_zero_waste?: boolean;
+  portion_size?: string;
+  saved_food_waste_g?: number;
+  carbon_kg_co2e?: number;
   logged_at: string;
   menus?: Menu;
 }
@@ -96,6 +102,7 @@ export const VETO_FILTERS: VetoFilterOption[] = [
   { id: 'no_seafood', label: 'แพ้อาหารทะเล', tag: 'seafood', emoji: '🦐' },
   { id: 'halal', label: 'ฮาลาล (Halal)', tag: 'halal', emoji: '🌙' },
   { id: 'vegetarian', label: 'มังสวิรัติ (Veggie)', tag: 'vegetarian', emoji: '🥗' },
+  { id: 'low_carbon', label: 'รักษ์โลก (Low CO₂)', tag: 'low_carbon', emoji: '🌱' },
   { id: 'budget_friendly', label: 'งบประหยัด (<70฿)', tag: 'budget_friendly', emoji: '💰' },
 ];
 

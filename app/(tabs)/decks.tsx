@@ -23,6 +23,7 @@ import {
 } from '@/lib/api';
 import { supabase } from '@/lib/supabase';
 import { feedback } from '@/lib/feedback';
+import { estimateDishCarbon, getEcoTier } from '@/lib/sustainability';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 
@@ -51,6 +52,7 @@ export default function DecksScreen() {
   const [newDishName, setNewDishName] = useState('');
   const [newDishCalories, setNewDishCalories] = useState('450');
   const [newDishProtein, setNewDishProtein] = useState('18');
+  const [newDishCarbon, setNewDishCarbon] = useState('2.5');
   const [newDishImageUri, setNewDishImageUri] = useState<string | null>(null);
   const [newDishTags, setNewDishTags] = useState<string[]>([]);
   const [addedCustomDishes, setAddedCustomDishes] = useState<CustomDishInput[]>([]);
@@ -163,9 +165,12 @@ export default function DecksScreen() {
 
   const handleToggleTag = (tag: string) => {
     feedback.selection();
-    setNewDishTags(prev =>
-      prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag]
-    );
+    setNewDishTags(prev => {
+      const updated = prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag];
+      const est = estimateDishCarbon(updated);
+      setNewDishCarbon(est.toString());
+      return updated;
+    });
   };
 
   const handleAddCustomDishToList = async () => {
@@ -199,12 +204,14 @@ export default function DecksScreen() {
       tags: newDishTags,
       image_url: uploadedUrl,
       is_neutral_dish: false,
+      carbon_kg_co2e: parseFloat(newDishCarbon) || 2.5,
     };
 
     setAddedCustomDishes(prev => [...prev, dish]);
     setNewDishName('');
     setNewDishCalories('450');
     setNewDishProtein('18');
+    setNewDishCarbon('2.5');
     setNewDishImageUri(null);
     setNewDishTags([]);
     feedback.success();
@@ -573,6 +580,28 @@ export default function DecksScreen() {
                   })}
                 </View>
 
+                {/* Carbon Footprint & Eco Preview */}
+                <View style={styles.carbonPreviewCard}>
+                  <View style={styles.carbonPreviewHeader}>
+                    <Text style={styles.inputLabel}>🌍 คาร์บอนฟุตพริ้นท์ (kg CO₂e)</Text>
+                    <View style={[styles.ecoTierBadge, { backgroundColor: getEcoTier(Number(newDishCarbon) || 2.5).bg }]}>
+                      <Text style={[styles.ecoTierBadgeText, { color: getEcoTier(Number(newDishCarbon) || 2.5).color }]}>
+                        {getEcoTier(Number(newDishCarbon) || 2.5).emoji} {getEcoTier(Number(newDishCarbon) || 2.5).badgeLabel}
+                      </Text>
+                    </View>
+                  </View>
+                  <TextInput
+                    style={styles.formInput}
+                    keyboardType="numeric"
+                    value={newDishCarbon}
+                    onChangeText={setNewDishCarbon}
+                    placeholder="2.5"
+                  />
+                  <Text style={styles.carbonHintText}>
+                    💡 ระบบประเมินค่าตามประเภทอาหารอัตโนมัติ (แก้ไขได้ตามต้องการ)
+                  </Text>
+                </View>
+
                 {/* Image Picker */}
                 <Text style={styles.inputLabel}>รูปภาพเมนูอาหาร (Supabase Storage)</Text>
                 <View style={styles.imagePickerRow}>
@@ -609,7 +638,12 @@ export default function DecksScreen() {
                   {addedCustomDishes.map((dish, idx) => (
                     <View key={idx} style={styles.addedDishRow}>
                       <Text style={styles.addedDishName}>🍴 {dish.name_th}</Text>
-                      <Text style={styles.addedDishCal}>🔥 {dish.calories} kcal</Text>
+                      <View style={{ flexDirection: 'row', gap: 6, backgroundColor: 'transparent' }}>
+                        <Text style={styles.addedDishCal}>🔥 {dish.calories} kcal</Text>
+                        {dish.carbon_kg_co2e !== undefined && (
+                          <Text style={styles.addedDishCarbon}>🌱 {dish.carbon_kg_co2e}kg CO₂</Text>
+                        )}
+                      </View>
                     </View>
                   ))}
                 </View>
@@ -1229,6 +1263,40 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#FF6B35',
     fontWeight: '700',
+  },
+  addedDishCarbon: {
+    fontSize: 11,
+    color: '#15803D',
+    fontWeight: '600',
+  },
+  carbonPreviewCard: {
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+    borderRadius: 10,
+    padding: 10,
+    marginVertical: 6,
+  },
+  carbonPreviewHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 4,
+    backgroundColor: 'transparent',
+  },
+  ecoTierBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  ecoTierBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  carbonHintText: {
+    fontSize: 11,
+    color: '#166534',
+    marginTop: 2,
   },
   createModalFooter: {
     backgroundColor: 'transparent',

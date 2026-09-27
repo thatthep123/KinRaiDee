@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import { Menu, Room, Participant, DailyLog, RoomStatus, Deck, CustomDishInput } from './types';
+import { estimateDishCarbon } from './sustainability';
 
 // Utility to generate 6-character room code like KIN482
 export function generateRoomCode(): string {
@@ -180,6 +181,7 @@ export async function getFilteredMenusForRoom(roomId: string, deckId?: string | 
     if (allVetos.has('halal') && !tags.includes('halal') && !tags.includes('vegetarian') && !tags.includes('vegan')) return false;
     if (allVetos.has('vegetarian') && !tags.includes('vegetarian') && !tags.includes('vegan')) return false;
     if (allVetos.has('budget_friendly') && !tags.includes('budget_friendly')) return false;
+    if (allVetos.has('low_carbon') && !tags.includes('low_carbon') && (menu.carbon_kg_co2e && menu.carbon_kg_co2e > 2.0)) return false;
 
     return true;
   });
@@ -256,7 +258,13 @@ export async function logDailyMeal(
   menuId: string,
   extraCalories: number,
   baseCalories: number,
-  protein: number
+  protein: number,
+  options?: {
+    isZeroWaste?: boolean;
+    portionSize?: string;
+    savedFoodWasteG?: number;
+    carbonKgCo2e?: number;
+  }
 ): Promise<DailyLog> {
   const totalCalories = baseCalories + extraCalories;
 
@@ -272,6 +280,10 @@ export async function logDailyMeal(
       extra_calories: extraCalories,
       total_calories: totalCalories,
       total_protein_g: protein,
+      is_zero_waste: options?.isZeroWaste ?? false,
+      portion_size: options?.portionSize ?? 'regular',
+      saved_food_waste_g: options?.savedFoodWasteG ?? 0,
+      carbon_kg_co2e: options?.carbonKgCo2e ?? 0,
     })
     .select('*, menus(*)')
     .single();
@@ -418,6 +430,7 @@ export async function createCustomDeck(params: {
       fat_g: Number(d.fat_g) || 12,
       sodium_mg: Number(d.sodium_mg) || 600,
       is_neutral_dish: d.is_neutral_dish ?? false,
+      carbon_kg_co2e: d.carbon_kg_co2e !== undefined ? Number(d.carbon_kg_co2e) : estimateDishCarbon(d.tags || [], d.category || ''),
     }));
 
     const { data: insertedMenus, error: menuErr } = await supabase

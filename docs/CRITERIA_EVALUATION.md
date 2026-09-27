@@ -1,4 +1,4 @@
-﻿# 🏆 KinRaiDee - การตอบโจทย์เกณฑ์การประเมินผลโครงการ (Assessment Criteria Mapping)
+# 🏆 KinRaiDee - การตอบโจทย์เกณฑ์การประเมินผลโครงการ (Assessment Criteria Mapping)
 
 เอกสารฉบับนี้จัดทำขึ้นเพื่อแสดงหลักฐานความสอดคล้องของแอปพลิเคชัน **KinRaiDee (กินไรดี)** กับเกณฑ์การให้คะแนนทั้ง 7 มิติ รวม 45 คะแนนเต็ม
 
@@ -10,8 +10,8 @@
   * ภาวะเหนื่อยล้าในการตัดสินใจ (Decision Fatigue) จากคำถาม "เที่ยงนี้กินอะไรดี?"
   * ความเกรงใจในกลุ่มจนไม่มีใครกล้าฟันธง
   * ข้อจำกัดทางอาหาร (Dietary Restrictions & Allergies) ที่มักตกหล่นเวลาสั่งอาหารรวม
-  * การขาดข้อมูลโภชนาการและแคลอรี่ที่สะสมในแต่ละวัน
-* **วัตถุประสงค์ (Objectives):** สร้างกระบวนการตัดสินใจที่รวดเร็ว สนุกสนาน เคารพข้อจำกัดของทุกคน และช่วยบันทึกสุขภาพได้ในคลิกเดียว
+  * ขาดการรับรู้เรื่องผลกระทบต่อสิ่งแวดล้อม (Carbon Footprint) และปัญหาขยะอาหาร (Food Waste) ที่มักสั่งเกินพอดีจนเหลือทิ้ง
+* **วัตถุประสงค์ (Objectives):** สร้างกระบวนการตัดสินใจที่รวดเร็ว สนุกสนาน เคารพข้อจำกัดของทุกคน ช่วยบันทึกสุขภาพ และส่งเสริมพฤติกรรมการบริโภคที่ยั่งยืน (Sustainable Eating: Zero Food Waste & Low Carbon)
 
 ---
 
@@ -19,7 +19,7 @@
 * **สถาปัตยกรรมระบบ (Application Architecture):** แบ่งเป็น Client Tier (Expo React Native) และ Backend Tier (Supabase BaaS) เชื่อมต่อด้วย RESTful API และ WebSockets
 * **โครงสร้างฐานข้อมูล (Database Structure):** 
   * ออกแบบแบบ Relational Database ครอบคลุม 6 ตารางหลัก (`rooms`, `participants`, `menus`, `swipes`, `decks`, `users_daily_logs`)
-  * มี Foreign Key Constraints, Indexes, และ Constraints ชัดเจน
+  * มีฟิลด์รองรับ Carbon Footprint (`carbon_kg_co2e`), Zero Waste Flag (`is_zero_waste`), และขยะอาหารที่ป้องกันได้ (`saved_food_waste_g`)
 * **เอกสารประกอบการออกแบบ (Planning Documents):** 
   * มี [PROJECT_SPEC.md](./PROJECT_SPEC.md) สำหรับ Functional Requirements
   * มี [SYSTEM_DESIGN.md](./SYSTEM_DESIGN.md) สำหรับ State Machine และ Data Flow
@@ -30,21 +30,23 @@
 ### เกณฑ์ที่ 3: User Interface and User Experience (UI/UX) Design (10 คะแนน)
 * **ความง่ายในการใช้งาน (User-Friendly):** ไม่บังคับลงทะเบียน (Guest Quick-Join ด้วยรหัส 6 หลัก) ใช้งานง่ายเวลาหิว
 * **เอกลักษณ์และการมองเห็น (Aesthetics & Consistency):** 
-  * ใช้ธีมสี **Warm Appetite** (Tangerine Orange `#FF6B35` + Warm Milk `#FFF8F0` + Dark Charcoal `#2B2D42`)
+  * ใช้ธีมสี **Warm Appetite** (Tangerine Orange `#FF6B35` + Warm Milk `#FFF8F0` + Dark Charcoal `#2B2D42`) ผสานกับ Green Eco Accent (`#16A34A`)
+  * ป้ายกำกับ Eco-Badge แสดงระดับคาร์บอน (🟢/🟡/🔴) ชัดเจนทุกการ์ด
   * แอนิเมชันปัดการ์ดแบบลื่นไหล (Smooth Gesture Cards with Reanimated)
 * **การเข้าถึงและการตอบสนอง (Accessibility & Feedback):**
   * มีระบบสั่น Haptic Feedback ทุกครั้งที่ปัดการ์ด และสั่นสะเทือนเมื่อเกิด Match
   * เอฟเฟกต์พลุกระดาษ Confetti ฉลองความสำเร็จเมื่อได้เมนูร่วมกัน
-  * แถบโภชนาการสีสันชัดเจนและอ่านง่าย
+  * แดชบอร์ดสรุปผลกระทบสิ่งแวดล้อมและวงแหวนโภชนาการสีสันชัดเจนและอ่านง่าย
 
 ---
 
 ### เกณฑ์ที่ 4: Application Development and Functionality (5 คะแนน)
 * **ความถูกต้องของฟังก์ชันหลัก (Core Functionality):**
   * ระบบสร้างและเข้าร่วมห้องทำงานสมบูรณ์
-  * ระบบตัวกรอง Collaborative Veto ตัดเมนูที่ไม่ตรงเงื่อนไขออกได้จริง
+  * ระบบตัวกรอง Collaborative Veto ตัดเมนูที่ไม่ตรงเงื่อนไขออกได้จริง พร้อมตัวกรอง "🌿 รักษ์โลก (Low CO₂)"
   * ระบบปัดการ์ดคำนวณคะแนนตามน้ำหนัก (Pass=0, Like=1, Super Like=2) ถูกต้อง
   * ระบบบันทึกโภชนาการประจำวันคำนวณผลรวมแคลอรี่และโปรตีนสะสมได้แม่นยำ
+  * ระบบติดตามความยั่งยืน (Sustainability Tracker): บันทึกคำมั่นสัญญา Zero Waste Plate ป้องกันขยะอาหาร (~160-220g) และประเมินก๊าซเรือนกระจกสะสมเทียบเท่าระยะทางขับรถยนต์จริง
 
 ---
 

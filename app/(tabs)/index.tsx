@@ -567,7 +567,12 @@ export default function MatchScreen() {
                   </Text>
                   <Text style={styles.memberDietary}>
                     {p.veto_restrictions?.length
-                      ? p.veto_restrictions.join(', ')
+                      ? p.veto_restrictions
+                          .map(v => {
+                            const found = VETO_FILTERS.find(f => f.id === v || f.tag === v);
+                            return found ? `${found.emoji} ${found.label}` : v;
+                          })
+                          .join(', ')
                       : 'ทานได้ทุกเมนู'}
                   </Text>
                 </View>
@@ -586,11 +591,16 @@ export default function MatchScreen() {
             {activeVetoTags.length === 0 ? (
               <Text style={styles.emptyTagNotice}>ไม่มีข้อจำกัด ทานได้ทุกเมนู</Text>
             ) : (
-              activeVetoTags.map(tag => (
-                <View key={tag} style={styles.activeTagPill}>
-                  <Text style={styles.activeTagPillText}>{tag}</Text>
-                </View>
-              ))
+              activeVetoTags.map(tag => {
+                const found = VETO_FILTERS.find(f => f.id === tag || f.tag === tag);
+                return (
+                  <View key={tag} style={styles.activeTagPill}>
+                    <Text style={styles.activeTagPillText}>
+                      {found ? `${found.emoji} ${found.label}` : tag}
+                    </Text>
+                  </View>
+                );
+              })
             )}
           </View>
         </View>

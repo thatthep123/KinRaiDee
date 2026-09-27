@@ -5,6 +5,7 @@ import { Menu } from '@/lib/types';
 import { logDailyMeal, rerollRoom, getSessionUser } from '@/lib/api';
 import { supabase } from '@/lib/supabase';
 import { feedback } from '@/lib/feedback';
+import { getEcoTier, estimateAvoidedFoodWaste } from '@/lib/sustainability';
 import AuthModal from '@/components/AuthModal';
 
 interface MatchCelebrationProps {
@@ -32,6 +33,8 @@ export default function MatchCelebration({
   onLoggedSuccess,
 }: MatchCelebrationProps) {
   const [selectedToppings, setSelectedToppings] = useState<string[]>([]);
+  const [portionSize, setPortionSize] = useState<'regular' | 'small'>('regular');
+  const [isZeroWaste, setIsZeroWaste] = useState<boolean>(true);
   const [isLogged, setIsLogged] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
@@ -68,8 +71,12 @@ export default function MatchCelebration({
     return sum + (topping?.protein || 0);
   }, 0);
 
-  const totalCalories = menu.calories + extraCalories;
+  const portionCalorieDelta = portionSize === 'small' ? -80 : 0;
+  const totalCalories = Math.max(100, menu.calories + extraCalories + portionCalorieDelta);
   const totalProtein = Number(menu.protein_g) + extraProtein;
+  const carbonVal = menu.carbon_kg_co2e !== undefined ? Number(menu.carbon_kg_co2e) : 2.5;
+  const ecoTier = getEcoTier(carbonVal);
+  const savedFoodWasteG = estimateAvoidedFoodWaste(isZeroWaste, portionSize);
 
   const executeSaveMeal = async () => {
     setIsSubmitting(true);
@@ -78,15 +85,21 @@ export default function MatchCelebration({
       await logDailyMeal(
         userNickname || 'Anonymous',
         menu.id,
-        extraCalories,
+        extraCalories + portionCalorieDelta,
         menu.calories,
-        totalProtein
+        totalProtein,
+        {
+          isZeroWaste,
+          portionSize,
+          savedFoodWasteG,
+          carbonKgCo2e: carbonVal,
+        }
       );
       setIsLogged(true);
       if (onLoggedSuccess) onLoggedSuccess();
       Alert.alert(
         'บันทึกสุขภาพเรียบร้อย 🎉',
-        `บันทึก "${menu.name_th}" (${totalCalories} kcal) ลงในประวัติส่วนตัวของคุณแล้ว`
+        `บันทึก "${menu.name_th}" (${totalCalories} kcal) ${isZeroWaste ? 'พร้อมสถิติรักษ์โลก 🌿' : ''} ลงในประวัติส่วนตัวของคุณแล้ว`
       );
     } catch (err: any) {
       Alert.alert('ผิดพลาด', err?.message || 'ไม่สามารถบันทึกได้');
@@ -137,7 +150,7 @@ export default function MatchCelebration({
           <Text style={styles.dishNameTh}>{menu.name_th}</Text>
           {menu.name_en ? <Text style={styles.dishNameEn}>{menu.name_en}</Text> : null}
 
-          {/* Quick Nutritional Badges */}
+          {/* Quick Nutritional & Eco Badges */}
           <View style={styles.nutritionRow}>
             <View style={styles.calBadge}>
               <Text style={styles.calBadgeText}>{totalCalories} kcal</Text>
@@ -148,8 +161,70 @@ export default function MatchCelebration({
             <View style={styles.carbsBadge}>
               <Text style={styles.carbsBadgeText}>คาร์บ {menu.carbs_g}g</Text>
             </View>
+            <View style={[styles.ecoBadge, { backgroundColor: ecoTier.bg, borderColor: ecoTier.color }]}>
+              <Text style={[styles.ecoBadgeText, { color: ecoTier.color }]}>
+                {ecoTier.emoji} {carbonVal.toFixed(1)}kg CO₂
+              </Text>
+            </View>
           </View>
         </View>
+      </View>
+
+      {/* Smart Portion & Zero Waste Pledge Section */}
+      <View style={styles.sustainabilitySection}>
+        <Text style={styles.sectionTitle}>🌱 มื้ออาหารรักษ์โลก (Eco & Zero Waste)</Text>
+
+        {/* Smart Portion Sizing */}
+        <Text style={styles.subSectionTitle}>ขนาดปริมาณอาหาร (Smart Portion):</Text>
+        <View style={styles.portionRow}>
+          <TouchableOpacity
+            style={[styles.portionBtn, portionSize === 'regular' && styles.portionBtnSelected]}
+            onPress={() => {
+              feedback.light();
+              setPortionSize('regular');
+            }}
+            activeOpacity={0.7}
+          >
+            <Text style={[styles.portionBtnText, portionSize === 'regular' && styles.portionBtnTextSelected]}>
+              🍚 ขนาดปกติ
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.portionBtn, portionSize === 'small' && styles.portionBtnSelected]}
+            onPress={() => {
+              feedback.light();
+              setPortionSize('small');
+            }}
+            activeOpacity={0.7}
+          >
+            <Text style={[styles.portionBtnText, portionSize === 'small' && styles.portionBtnTextSelected]}>
+              🥗 ลดข้าว (-80 kcal / เลี่ยงเศษข้าวเหลือ)
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Zero Waste Pledge */}
+        <TouchableOpacity
+          style={[styles.zeroWastePledgeBox, isZeroWaste && styles.zeroWastePledgeBoxActive]}
+          onPress={() => {
+            feedback.medium();
+            setIsZeroWaste(!isZeroWaste);
+          }}
+          activeOpacity={0.8}
+        >
+          <View style={[styles.checkbox, isZeroWaste && styles.checkboxActive]}>
+            <Text style={styles.checkboxCheck}>{isZeroWaste ? '✓' : ''}</Text>
+          </View>
+          <View style={styles.zeroWasteTextCol}>
+            <Text style={styles.zeroWasteTitle}>🍽️ สัญญาทานหมดเกลี้ยง (Zero Waste Plate)</Text>
+            <Text style={styles.zeroWasteDesc}>
+              {isZeroWaste
+                ? `มื้อนี้คุณช่วยลดขยะอาหาร ~${savedFoodWasteG}g และลดการเกิดก๊าซเรือนกระจก 🌍`
+                : 'ติ๊กเพื่อตั้งใจทานหมดจานและสะสมสถิติรักษ์โลก'}
+            </Text>
+          </View>
+        </TouchableOpacity>
       </View>
 
       {/* Topping Options */}
@@ -322,6 +397,110 @@ const styles = StyleSheet.create({
     color: '#A16207',
     fontWeight: '700',
     fontSize: 13,
+  },
+  ecoBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 6,
+    borderWidth: 1,
+    alignSelf: 'center',
+  },
+  ecoBadgeText: {
+    fontWeight: '700',
+    fontSize: 12,
+  },
+  sustainabilitySection: {
+    backgroundColor: '#F0FDF4',
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 16,
+    borderWidth: 1.5,
+    borderColor: '#86EFAC',
+  },
+  subSectionTitle: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#166534',
+    marginBottom: 8,
+  },
+  portionRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 14,
+    backgroundColor: 'transparent',
+  },
+  portionBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  portionBtnSelected: {
+    backgroundColor: '#DCFCE7',
+    borderColor: '#16A34A',
+  },
+  portionBtnText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#374151',
+    textAlign: 'center',
+  },
+  portionBtnTextSelected: {
+    color: '#15803D',
+    fontWeight: '700',
+  },
+  zeroWastePledgeBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: '#BBF7D0',
+  },
+  zeroWastePledgeBoxActive: {
+    backgroundColor: '#DCFCE7',
+    borderColor: '#16A34A',
+  },
+  checkbox: {
+    width: 24,
+    height: 24,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: '#9CA3AF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+    backgroundColor: '#FFFFFF',
+  },
+  checkboxActive: {
+    backgroundColor: '#16A34A',
+    borderColor: '#16A34A',
+  },
+  checkboxCheck: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  zeroWasteTextCol: {
+    flex: 1,
+    backgroundColor: 'transparent',
+  },
+  zeroWasteTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#14532D',
+    marginBottom: 2,
+  },
+  zeroWasteDesc: {
+    fontSize: 12,
+    color: '#166534',
+    lineHeight: 16,
   },
   toppingSection: {
     backgroundColor: '#FFFFFF',

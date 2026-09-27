@@ -13,6 +13,7 @@ import { DailyLog, Menu } from '@/lib/types';
 import { getDailyLogs, logDailyMeal, getSessionUser, signOutUser } from '@/lib/api';
 import { supabase } from '@/lib/supabase';
 import { feedback } from '@/lib/feedback';
+import { getEcoTier, calculateCarbonKmEquivalent } from '@/lib/sustainability';
 import AuthModal from '@/components/AuthModal';
 
 export default function NutritionScreen() {
@@ -77,6 +78,17 @@ export default function NutritionScreen() {
   const totalCarbs = logs.reduce((sum, item) => sum + Number(item.menus?.carbs_g || 45), 0);
   const totalFat = logs.reduce((sum, item) => sum + Number(item.menus?.fat_g || 15), 0);
 
+  // Global Sustainability Metrics
+  const totalCarbonKg = logs.reduce(
+    (sum, item) => sum + Number(item.carbon_kg_co2e || item.menus?.carbon_kg_co2e || 2.5),
+    0
+  );
+  const totalSavedWasteG = logs.reduce((sum, item) => sum + Number(item.saved_food_waste_g || 0), 0);
+  const zeroWasteMealsCount = logs.filter(item => item.is_zero_waste).length;
+  const kmDrivingEquiv = calculateCarbonKmEquivalent(totalCarbonKg);
+  const avgCarbon = logs.length > 0 ? totalCarbonKg / logs.length : 2.0;
+  const ecoTier = getEcoTier(avgCarbon);
+
   const TARGET_CALORIES = 2000;
   const progressPercent = Math.min(100, Math.round((totalCalories / TARGET_CALORIES) * 100));
 
@@ -109,12 +121,19 @@ export default function NutritionScreen() {
     feedback.success();
     try {
       const addedKcal = parseInt(extraKcal, 10) || 0;
+      const chosenCarbon = chosen.carbon_kg_co2e !== undefined ? Number(chosen.carbon_kg_co2e) : 2.5;
       await logDailyMeal(
         currentUser?.id || userNickname,
         chosen.id,
         addedKcal,
         chosen.calories,
-        Number(chosen.protein_g)
+        Number(chosen.protein_g),
+        {
+          isZeroWaste: true,
+          portionSize: 'regular',
+          savedFoodWasteG: 160,
+          carbonKgCo2e: chosenCarbon,
+        }
       );
       setShowAddModal(false);
       setExtraKcal('0');
@@ -231,6 +250,65 @@ export default function NutritionScreen() {
         </View>
       </View>
 
+      {/* Global Sustainability & Eco Impact Card */}
+      <View style={[styles.card, styles.ecoDashboardCard]}>
+        <View style={styles.cardHeader}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'transparent' }}>
+            <Text style={{ fontSize: 18 }}>🌍</Text>
+            <Text style={[styles.cardTitle, { color: '#166534', marginBottom: 0 }]}>
+              ผลกระทบสิ่งแวดล้อมวันนี้
+            </Text>
+          </View>
+          <View style={[styles.ecoTierSmallBadge, { backgroundColor: ecoTier.bg }]}>
+            <Text style={[styles.ecoTierSmallBadgeText, { color: ecoTier.color }]}>
+              {ecoTier.emoji} {ecoTier.badgeLabel}
+            </Text>
+          </View>
+        </View>
+
+        <Text style={styles.ecoDashboardSubtitle}>
+          สถิติการลดคาร์บอนและป้องกันขยะอาหารจากมื้อที่คุณเลือกทาน
+        </Text>
+
+        {/* 3 Metric Columns */}
+        <View style={styles.ecoMetricRow}>
+          {/* Carbon Footprint */}
+          <View style={styles.ecoMetricBox}>
+            <Text style={[styles.ecoMetricVal, { color: '#047857' }]}>
+              {totalCarbonKg.toFixed(1)}
+            </Text>
+            <Text style={styles.ecoMetricUnit}>kg CO₂e</Text>
+            <Text style={styles.ecoMetricLabel}>คาร์บอนสะสม</Text>
+          </View>
+
+          {/* Food Waste Prevented */}
+          <View style={styles.ecoMetricBox}>
+            <Text style={[styles.ecoMetricVal, { color: '#15803D' }]}>
+              {totalSavedWasteG > 0 ? `${totalSavedWasteG}` : '0'}
+            </Text>
+            <Text style={styles.ecoMetricUnit}>กรัม (g)</Text>
+            <Text style={styles.ecoMetricLabel}>ขยะอาหารป้องกันได้</Text>
+          </View>
+
+          {/* Zero Waste Clean Plate Streak */}
+          <View style={styles.ecoMetricBox}>
+            <Text style={[styles.ecoMetricVal, { color: '#D97706' }]}>
+              {zeroWasteMealsCount}
+            </Text>
+            <Text style={styles.ecoMetricUnit}>มื้อ</Text>
+            <Text style={styles.ecoMetricLabel}>จานสะอาด Zero Waste</Text>
+          </View>
+        </View>
+
+        {/* Real-world context comparison banner */}
+        <View style={styles.ecoComparisonBanner}>
+          <Text style={styles.ecoComparisonBannerText}>
+            🚗 ปล่อยก๊าซเทียบเท่าขับรถยนต์: <Text style={{ fontWeight: '700' }}>~{kmDrivingEquiv} กม.</Text>
+            {totalSavedWasteG > 0 ? `  •  🌱 ลดขยะฝังกลบ ${totalSavedWasteG}g` : ''}
+          </Text>
+        </View>
+      </View>
+
       {/* Meal History */}
       <View style={styles.card}>
         <View style={styles.mealHeader}>
@@ -254,27 +332,42 @@ export default function NutritionScreen() {
             </Text>
           </View>
         ) : (
-          logs.map((item) => (
-            <View key={item.id} style={styles.mealItem}>
-              <View style={styles.mealInfo}>
-                <Text style={styles.mealName}>
-                  {item.menus?.name_th || 'มื้ออาหาร'}
-                </Text>
-                <Text style={styles.mealTime}>
-                  {new Date(item.logged_at).toLocaleTimeString('th-TH', {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}{' '}
-                  • โปรตีน {item.total_protein_g}g
-                  {item.extra_calories > 0 && ` (+ท็อปปิ้ง ${item.extra_calories} kcal)`}
-                </Text>
+          logs.map((item) => {
+            const itemCarbon = item.carbon_kg_co2e || item.menus?.carbon_kg_co2e;
+            return (
+              <View key={item.id} style={styles.mealItem}>
+                <View style={styles.mealInfo}>
+                  <Text style={styles.mealName}>
+                    {item.menus?.name_th || 'มื้ออาหาร'}
+                  </Text>
+                  <Text style={styles.mealTime}>
+                    {new Date(item.logged_at).toLocaleTimeString('th-TH', {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}{' '}
+                    • โปรตีน {item.total_protein_g}g
+                    {item.extra_calories > 0 && ` (+ท็อปปิ้ง ${item.extra_calories} kcal)`}
+                  </Text>
+                  <View style={styles.mealEcoPillsRow}>
+                    {item.is_zero_waste && (
+                      <View style={styles.zeroWasteMealPill}>
+                        <Text style={styles.zeroWasteMealPillText}>🍽️ Zero Waste ({item.saved_food_waste_g || 160}g)</Text>
+                      </View>
+                    )}
+                    {itemCarbon !== undefined && itemCarbon !== null && (
+                      <View style={styles.carbonMealPill}>
+                        <Text style={styles.carbonMealPillText}>🌱 {Number(itemCarbon).toFixed(1)} kg CO₂</Text>
+                      </View>
+                    )}
+                  </View>
+                </View>
+                <View style={styles.mealCalorie}>
+                  <Text style={styles.mealKcal}>{item.total_calories}</Text>
+                  <Text style={styles.mealUnit}>kcal</Text>
+                </View>
               </View>
-              <View style={styles.mealCalorie}>
-                <Text style={styles.mealKcal}>{item.total_calories}</Text>
-                <Text style={styles.mealUnit}>kcal</Text>
-              </View>
-            </View>
-          ))
+            );
+          })
         )}
       </View>
 
@@ -522,6 +615,103 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: '#9CA3AF',
     marginTop: 2,
+  },
+  ecoDashboardCard: {
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1.5,
+    borderColor: '#BBF7D0',
+  },
+  ecoDashboardSubtitle: {
+    fontSize: 12,
+    color: '#166534',
+    marginBottom: 12,
+  },
+  ecoTierSmallBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  ecoTierSmallBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  ecoMetricRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 6,
+    borderWidth: 1,
+    borderColor: '#DCFCE7',
+    marginBottom: 10,
+  },
+  ecoMetricBox: {
+    alignItems: 'center',
+    backgroundColor: 'transparent',
+    flex: 1,
+  },
+  ecoMetricVal: {
+    fontSize: 20,
+    fontWeight: '800',
+  },
+  ecoMetricUnit: {
+    fontSize: 10,
+    color: '#6B7280',
+    fontWeight: '600',
+    marginTop: 1,
+  },
+  ecoMetricLabel: {
+    fontSize: 11,
+    color: '#374151',
+    marginTop: 2,
+    textAlign: 'center',
+  },
+  ecoComparisonBanner: {
+    backgroundColor: 'rgba(255, 255, 255, 0.8)',
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#DCFCE7',
+  },
+  ecoComparisonBannerText: {
+    fontSize: 12,
+    color: '#15803D',
+    textAlign: 'center',
+  },
+  mealEcoPillsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 4,
+    backgroundColor: 'transparent',
+  },
+  zeroWasteMealPill: {
+    backgroundColor: '#DCFCE7',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: '#86EFAC',
+  },
+  zeroWasteMealPillText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#15803D',
+  },
+  carbonMealPill: {
+    backgroundColor: '#F3F4F6',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+  },
+  carbonMealPillText: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#4B5563',
   },
   mealHeader: {
     flexDirection: 'row',

@@ -2,6 +2,7 @@ import React from 'react';
 import { Modal, StyleSheet, TouchableOpacity, ScrollView, Image } from 'react-native';
 import { Text, View } from '@/components/Themed';
 import { Menu } from '@/lib/types';
+import { getEcoTier, calculateCarbonKmEquivalent } from '@/lib/sustainability';
 
 interface NutritionModalProps {
   visible: boolean;
@@ -11,6 +12,10 @@ interface NutritionModalProps {
 
 export default function NutritionModal({ visible, menu, onClose }: NutritionModalProps) {
   if (!menu) return null;
+
+  const carbonVal = menu.carbon_kg_co2e !== undefined ? Number(menu.carbon_kg_co2e) : 2.5;
+  const ecoTier = getEcoTier(carbonVal);
+  const kmEquivalent = calculateCarbonKmEquivalent(carbonVal);
 
   // Daily standard 2,000 kcal reference
   const caloriePercent = Math.min(100, Math.round((menu.calories / 2000) * 100));
@@ -93,6 +98,32 @@ export default function NutritionModal({ visible, menu, onClose }: NutritionModa
               </View>
               <View style={styles.barBg}>
                 <View style={[styles.barFill, { width: `${sodiumPercent}%`, backgroundColor: '#64748B' }]} />
+              </View>
+            </View>
+
+            {/* Sustainability Impact Card */}
+            <Text style={styles.sectionTitle}>🌍 ความยั่งยืนและคาร์บอนฟุตพริ้นท์</Text>
+            <View style={[styles.ecoCard, { borderColor: ecoTier.color }]}>
+              <View style={styles.ecoCardHeader}>
+                <View style={[styles.ecoTierPill, { backgroundColor: ecoTier.bg }]}>
+                  <Text style={[styles.ecoTierText, { color: ecoTier.color }]}>
+                    {ecoTier.emoji} {ecoTier.label}
+                  </Text>
+                </View>
+                <Text style={styles.ecoCarbonValue}>
+                  {carbonVal.toFixed(1)} <Text style={styles.ecoCarbonUnit}>kg CO₂e</Text>
+                </Text>
+              </View>
+
+              <Text style={styles.ecoDesc}>{ecoTier.description}</Text>
+
+              <View style={styles.ecoComparisonBox}>
+                <Text style={styles.ecoComparisonText}>
+                  🚗 เทียบเท่าการปล่อยก๊าซจากการขับรถยนต์ประมาณ{' '}
+                  <Text style={{ fontWeight: '700', color: '#1F2937' }}>
+                    {kmEquivalent} กม.
+                  </Text>
+                </Text>
               </View>
             </View>
 
@@ -231,6 +262,56 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#6B7280',
     fontWeight: '500',
+  },
+  ecoCard: {
+    backgroundColor: '#F9FAFB',
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 16,
+    borderWidth: 1.5,
+  },
+  ecoCardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+    backgroundColor: 'transparent',
+  },
+  ecoTierPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  ecoTierText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  ecoCarbonValue: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#1F2937',
+  },
+  ecoCarbonUnit: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: '#6B7280',
+  },
+  ecoDesc: {
+    fontSize: 13,
+    color: '#4B5563',
+    lineHeight: 18,
+    marginBottom: 8,
+  },
+  ecoComparisonBox: {
+    backgroundColor: '#FFFFFF',
+    padding: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+  },
+  ecoComparisonText: {
+    fontSize: 12,
+    color: '#4B5563',
   },
   tagsContainer: {
     flexDirection: 'row',
