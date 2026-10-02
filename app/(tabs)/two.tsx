@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   StyleSheet,
   ScrollView,
@@ -7,7 +7,9 @@ import {
   Modal,
   TextInput,
   Alert,
+  Platform,
 } from 'react-native';
+import { platformShadow } from '@/lib/platformShadow';
 import { Text, View } from '@/components/Themed';
 import { DailyLog, Menu } from '@/lib/types';
 import { getDailyLogs, logDailyMeal, getSessionUser, signOutUser } from '@/lib/api';
@@ -20,7 +22,6 @@ export default function NutritionScreen() {
   const [logs, setLogs] = useState<DailyLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [userNickname, setUserNickname] = useState('นักชิมสายลุย');
 
   // Supabase Auth State
   const [currentUser, setCurrentUser] = useState<any>(null);
@@ -32,30 +33,17 @@ export default function NutritionScreen() {
   const [selectedMenuId, setSelectedMenuId] = useState<string>('');
   const [extraKcal, setExtraKcal] = useState('0');
 
-  useEffect(() => {
-    // Check current auth session
-    getSessionUser().then((user) => {
-      setCurrentUser(user);
-    });
+  const fetchLogs = useCallback(async (userId?: string) => {
+    if (!userId) {
+      setLogs([]);
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
 
-    // Listen for auth state changes
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setCurrentUser(session?.user || null);
-      fetchLogs();
-    });
-
-    fetchLogs();
-    fetchMenus();
-
-    return () => {
-      subscription.unsubscribe();
-    };
-  }, [userNickname]);
-
-  const fetchLogs = async () => {
     try {
       setRefreshing(true);
-      const data = await getDailyLogs(currentUser?.id || userNickname);
+      const data = await getDailyLogs(userId);
       setLogs(data);
     } catch (err) {
       console.error(err);
@@ -63,7 +51,29 @@ export default function NutritionScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    let isMounted = true;
+    getSessionUser().then((user) => {
+      if (isMounted) setCurrentUser(user);
+    });
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setCurrentUser(session?.user || null);
+    });
+
+    fetchMenus();
+
+    return () => {
+      isMounted = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    void fetchLogs(currentUser?.id);
+  }, [currentUser?.id, fetchLogs]);
 
   const fetchMenus = async () => {
     const { data } = await supabase.from('menus').select('*').limit(15);
@@ -75,18 +85,18 @@ export default function NutritionScreen() {
 
   const totalCalories = logs.reduce((sum, item) => sum + (item.total_calories || 0), 0);
   const totalProtein = logs.reduce((sum, item) => sum + Number(item.total_protein_g || 0), 0);
-  const totalCarbs = logs.reduce((sum, item) => sum + Number(item.menus?.carbs_g || 45), 0);
-  const totalFat = logs.reduce((sum, item) => sum + Number(item.menus?.fat_g || 15), 0);
+  const totalCarbs = logs.reduce((sum, item) => sum + Number(item.menus?.carbs_g ?? 0), 0);
+  const totalFat = logs.reduce((sum, item) => sum + Number(item.menus?.fat_g ?? 0), 0);
 
   // Global Sustainability Metrics
   const totalCarbonKg = logs.reduce(
-    (sum, item) => sum + Number(item.carbon_kg_co2e || item.menus?.carbon_kg_co2e || 2.5),
+    (sum, item) => sum + Number(item.carbon_kg_co2e ?? item.menus?.carbon_kg_co2e ?? 0),
     0
   );
   const totalSavedWasteG = logs.reduce((sum, item) => sum + Number(item.saved_food_waste_g || 0), 0);
   const zeroWasteMealsCount = logs.filter(item => item.is_zero_waste).length;
   const kmDrivingEquiv = calculateCarbonKmEquivalent(totalCarbonKg);
-  const avgCarbon = logs.length > 0 ? totalCarbonKg / logs.length : 2.0;
+  const avgCarbon = logs.length > 0 ? totalCarbonKg / logs.length : 0;
   const ecoTier = getEcoTier(avgCarbon);
 
   const TARGET_CALORIES = 2000;
@@ -108,7 +118,6 @@ export default function NutritionScreen() {
       await signOutUser();
       setCurrentUser(null);
       Alert.alert('ออกจากระบบแล้ว', 'คุณกลับสู่โหมดผู้ใช้งานทั่วไป (Guest)');
-      fetchLogs();
     } catch (err: any) {
       Alert.alert('ผิดพลาด', err?.message || 'ไม่สามารถออกจากระบบได้');
     }
@@ -123,21 +132,21 @@ export default function NutritionScreen() {
       const addedKcal = parseInt(extraKcal, 10) || 0;
       const chosenCarbon = chosen.carbon_kg_co2e !== undefined ? Number(chosen.carbon_kg_co2e) : 2.5;
       await logDailyMeal(
-        currentUser?.id || userNickname,
+        currentUser.id,
         chosen.id,
         addedKcal,
         chosen.calories,
         Number(chosen.protein_g),
         {
-          isZeroWaste: true,
+          isZeroWaste: false,
           portionSize: 'regular',
-          savedFoodWasteG: 160,
+          savedFoodWasteG: 0,
           carbonKgCo2e: chosenCarbon,
         }
       );
       setShowAddModal(false);
       setExtraKcal('0');
-      fetchLogs();
+      await fetchLogs(currentUser.id);
       Alert.alert('บันทึกเรียบร้อย', `เพิ่ม "${chosen.name_th}" เรียบร้อยแล้ว`);
     } catch (err: any) {
       Alert.alert('ผิดพลาด', err?.message || 'ไม่สามารถบันทึกได้');
@@ -152,7 +161,7 @@ export default function NutritionScreen() {
           <Text style={styles.title}>สมุดบันทึกโภชนาการ</Text>
           <Text style={styles.subtitle}>สรุปสารอาหารสะสมจากมื้อที่คุณเลือกทาน</Text>
         </View>
-        <TouchableOpacity style={styles.refreshBtn} onPress={fetchLogs} activeOpacity={0.7}>
+        <TouchableOpacity style={styles.refreshBtn} onPress={() => fetchLogs(currentUser?.id)} activeOpacity={0.7}>
           <Text style={styles.refreshBtnText}>{refreshing ? 'กำลังโหลด...' : 'รีเฟรช'}</Text>
         </TouchableOpacity>
       </View>
@@ -209,7 +218,7 @@ export default function NutritionScreen() {
           <Text style={styles.calorieSlash}>/</Text>
           <View style={styles.calorieBox}>
             <Text style={styles.calorieTarget}>{TARGET_CALORIES.toLocaleString()}</Text>
-            <Text style={styles.calorieLabel}>เป้าหมาย (kcal)</Text>
+          <Text style={styles.calorieLabel}>เป้าหมายทั่วไป (kcal)</Text>
           </View>
         </View>
 
@@ -227,7 +236,7 @@ export default function NutritionScreen() {
 
         <View style={styles.macroRow}>
           <View style={styles.macroItem}>
-            <Text style={[styles.macroVal, { color: '#0F766E' }]}>
+            <Text style={[styles.macroVal, { color: '#22796F' }]}>
               {totalProtein.toFixed(1)}g
             </Text>
             <Text style={styles.macroName}>โปรตีน</Text>
@@ -259,9 +268,9 @@ export default function NutritionScreen() {
               ผลกระทบสิ่งแวดล้อมวันนี้
             </Text>
           </View>
-          <View style={[styles.ecoTierSmallBadge, { backgroundColor: ecoTier.bg }]}>
-            <Text style={[styles.ecoTierSmallBadgeText, { color: ecoTier.color }]}>
-              {ecoTier.emoji} {ecoTier.badgeLabel}
+          <View style={[styles.ecoTierSmallBadge, { backgroundColor: logs.length ? ecoTier.bg : '#F5EEE6' }]}>
+            <Text style={[styles.ecoTierSmallBadgeText, { color: logs.length ? ecoTier.color : '#82796F' }]}>
+              {logs.length ? `${ecoTier.emoji} ${ecoTier.badgeLabel}` : 'ยังไม่มีข้อมูล'}
             </Text>
           </View>
         </View>
@@ -323,7 +332,7 @@ export default function NutritionScreen() {
         </View>
 
         {loading ? (
-          <ActivityIndicator color="#FF6B35" style={{ marginVertical: 24 }} />
+          <ActivityIndicator color="#E96A35" style={{ marginVertical: 24 }} />
         ) : logs.length === 0 ? (
           <View style={styles.emptyLog}>
             <Text style={styles.emptyLogText}>ยังไม่มีรายการที่บันทึกในวันนี้</Text>
@@ -333,7 +342,7 @@ export default function NutritionScreen() {
           </View>
         ) : (
           logs.map((item) => {
-            const itemCarbon = item.carbon_kg_co2e || item.menus?.carbon_kg_co2e;
+            const itemCarbon = item.carbon_kg_co2e ?? item.menus?.carbon_kg_co2e;
             return (
               <View key={item.id} style={styles.mealItem}>
                 <View style={styles.mealInfo}>
@@ -408,7 +417,7 @@ export default function NutritionScreen() {
               value={extraKcal}
               onChangeText={setExtraKcal}
               placeholder="0"
-              placeholderTextColor="#9CA3AF"
+              placeholderTextColor="#9A9085"
             />
 
             <View style={styles.modalButtons}>
@@ -451,7 +460,10 @@ export default function NutritionScreen() {
 const styles = StyleSheet.create({
   scrollContainer: {
     flex: 1,
-    backgroundColor: '#FAFAF8',
+    width: '100%',
+    maxWidth: Platform.OS === 'web' ? 680 : 480,
+    alignSelf: 'center',
+    backgroundColor: '#FFF9F2',
   },
   container: {
     padding: 18,
@@ -462,7 +474,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginVertical: 10,
+    marginTop: 8,
+    marginBottom: 16,
     backgroundColor: 'transparent',
   },
   headerTitles: {
@@ -472,57 +485,58 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 22,
     fontWeight: '800',
-    color: '#111827',
+    color: '#29251F',
   },
   subtitle: {
     fontSize: 13,
-    color: '#6B7280',
+    color: '#82796F',
     marginTop: 2,
   },
   refreshBtn: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#FFFEFC',
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#EDE2D7',
   },
   refreshBtnText: {
-    color: '#374151',
+    color: '#49433C',
     fontWeight: '600',
     fontSize: 12,
   },
   userBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    backgroundColor: '#FFFEFC',
+    borderRadius: 17,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: '#E8E5E1',
+    borderColor: '#EDE2D7',
     gap: 8,
   },
   userBarLabel: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#6B7280',
+    color: '#82796F',
   },
   userInput: {
     flex: 1,
     fontSize: 14,
     fontWeight: '700',
-    color: '#FF6B35',
+    color: '#E96A35',
   },
   card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 16,
+    backgroundColor: '#FFFEFC',
+    borderRadius: 22,
+    padding: 19,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: '#E8E5E1',
-    elevation: 1,
+    borderColor: '#EDE2D7',
+    elevation: 3,
+    ...platformShadow('#654932', 0, 5, 0.06, 12),
   },
   cardHeader: {
     flexDirection: 'row',
@@ -534,11 +548,11 @@ const styles = StyleSheet.create({
   cardTitle: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#111827',
+    color: '#29251F',
   },
   dateBadge: {
     fontSize: 12,
-    color: '#6B7280',
+    color: '#82796F',
     fontWeight: '600',
   },
   calorieStats: {
@@ -555,16 +569,16 @@ const styles = StyleSheet.create({
   calorieValue: {
     fontSize: 32,
     fontWeight: '800',
-    color: '#FF6B35',
+    color: '#E96A35',
   },
   calorieTarget: {
     fontSize: 32,
     fontWeight: '800',
-    color: '#111827',
+    color: '#29251F',
   },
   calorieLabel: {
     fontSize: 12,
-    color: '#6B7280',
+    color: '#82796F',
     marginTop: 2,
   },
   calorieSlash: {
@@ -575,19 +589,19 @@ const styles = StyleSheet.create({
   },
   progressBarBg: {
     height: 10,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: '#F5EEE6',
     borderRadius: 5,
     overflow: 'hidden',
     marginVertical: 6,
   },
   progressBarFill: {
     height: '100%',
-    backgroundColor: '#FF6B35',
+    backgroundColor: '#E96A35',
     borderRadius: 5,
   },
   progressSubtext: {
     fontSize: 12,
-    color: '#6B7280',
+    color: '#82796F',
     textAlign: 'center',
     marginTop: 4,
   },
@@ -608,12 +622,12 @@ const styles = StyleSheet.create({
   macroName: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#111827',
+    color: '#29251F',
     marginTop: 2,
   },
   macroTarget: {
     fontSize: 11,
-    color: '#9CA3AF',
+    color: '#9A9085',
     marginTop: 2,
   },
   ecoDashboardCard: {
@@ -638,7 +652,7 @@ const styles = StyleSheet.create({
   ecoMetricRow: {
     flexDirection: 'row',
     justifyContent: 'space-around',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#FFFEFC',
     borderRadius: 12,
     paddingVertical: 12,
     paddingHorizontal: 6,
@@ -657,13 +671,13 @@ const styles = StyleSheet.create({
   },
   ecoMetricUnit: {
     fontSize: 10,
-    color: '#6B7280',
+    color: '#82796F',
     fontWeight: '600',
     marginTop: 1,
   },
   ecoMetricLabel: {
     fontSize: 11,
-    color: '#374151',
+    color: '#49433C',
     marginTop: 2,
     textAlign: 'center',
   },
@@ -701,17 +715,17 @@ const styles = StyleSheet.create({
     color: '#15803D',
   },
   carbonMealPill: {
-    backgroundColor: '#F3F4F6',
+    backgroundColor: '#F5EEE6',
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#EDE2D7',
   },
   carbonMealPillText: {
     fontSize: 10,
     fontWeight: '600',
-    color: '#4B5563',
+    color: '#5D554C',
   },
   mealHeader: {
     flexDirection: 'row',
@@ -721,15 +735,15 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   addSmallBtn: {
-    backgroundColor: '#FFF2EB',
+    backgroundColor: '#FFF0E5',
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#FFD4C2',
+    borderColor: '#F1C9B3',
   },
   addSmallBtnText: {
-    color: '#FF6B35',
+    color: '#E96A35',
     fontSize: 12,
     fontWeight: '700',
   },
@@ -741,12 +755,12 @@ const styles = StyleSheet.create({
   emptyLogText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#374151',
+    color: '#49433C',
     marginTop: 4,
   },
   emptyLogSub: {
     fontSize: 12,
-    color: '#9CA3AF',
+    color: '#9A9085',
     textAlign: 'center',
     marginTop: 4,
     paddingHorizontal: 12,
@@ -757,7 +771,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#F3F4F6',
+    borderBottomColor: '#F5EEE6',
     backgroundColor: 'transparent',
   },
   mealInfo: {
@@ -767,11 +781,11 @@ const styles = StyleSheet.create({
   mealName: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#111827',
+    color: '#29251F',
   },
   mealTime: {
     fontSize: 12,
-    color: '#6B7280',
+    color: '#82796F',
     marginTop: 2,
   },
   mealCalorie: {
@@ -781,11 +795,11 @@ const styles = StyleSheet.create({
   mealKcal: {
     fontSize: 17,
     fontWeight: '700',
-    color: '#FF6B35',
+    color: '#E96A35',
   },
   mealUnit: {
     fontSize: 11,
-    color: '#9CA3AF',
+    color: '#9A9085',
   },
   modalBackdrop: {
     flex: 1,
@@ -793,7 +807,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   modalSheet: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#FFFEFC',
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: 20,
@@ -802,50 +816,50 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#111827',
+    color: '#29251F',
   },
   modalSub: {
     fontSize: 13,
-    color: '#6B7280',
+    color: '#82796F',
     marginTop: 2,
   },
   menuChoice: {
     padding: 11,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#EDE2D7',
     marginBottom: 6,
-    backgroundColor: '#FAFAF8',
+    backgroundColor: '#FFF9F2',
   },
   menuChoiceSelected: {
-    backgroundColor: '#FFF2EB',
-    borderColor: '#FF6B35',
+    backgroundColor: '#FFF0E5',
+    borderColor: '#E96A35',
   },
   menuChoiceText: {
     fontSize: 14,
-    color: '#374151',
+    color: '#49433C',
     fontWeight: '500',
   },
   menuChoiceTextSelected: {
     fontWeight: '700',
-    color: '#FF6B35',
+    color: '#E96A35',
   },
   inputLabel: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#374151',
+    color: '#49433C',
     marginTop: 8,
     marginBottom: 4,
   },
   modalInput: {
-    backgroundColor: '#FAFAF8',
+    backgroundColor: '#FFF9F2',
     borderWidth: 1,
     borderColor: '#D1D5DB',
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 9,
     fontSize: 15,
-    color: '#111827',
+    color: '#29251F',
   },
   modalButtons: {
     flexDirection: 'row',
@@ -855,46 +869,43 @@ const styles = StyleSheet.create({
   },
   modalCancelBtn: {
     flex: 1,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: '#F5EEE6',
     paddingVertical: 12,
     borderRadius: 10,
     alignItems: 'center',
   },
   modalCancelBtnText: {
-    color: '#4B5563',
+    color: '#5D554C',
     fontWeight: '600',
   },
   modalConfirmBtn: {
     flex: 1,
-    backgroundColor: '#FF6B35',
+    backgroundColor: '#E96A35',
     paddingVertical: 12,
     borderRadius: 10,
     alignItems: 'center',
   },
   modalConfirmBtnText: {
-    color: '#FFFFFF',
+    color: '#FFFEFC',
     fontWeight: '700',
   },
   profileCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#FFFEFC',
     borderRadius: 16,
     padding: 12,
     marginBottom: 14,
     borderWidth: 1,
-    borderColor: '#EFEAE6',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
+    borderColor: '#EDE2D7',
+    ...platformShadow('#000', 0, 1, 0.04, 4),
     elevation: 1,
   },
   profileAvatarBox: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: '#FFF2EB',
+    backgroundColor: '#FFF0E5',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 10,
@@ -905,7 +916,7 @@ const styles = StyleSheet.create({
   },
   profileStatusBadge: {
     fontSize: 10,
-    color: '#0F766E',
+    color: '#22796F',
     fontWeight: '700',
     marginBottom: 2,
   },
@@ -915,14 +926,14 @@ const styles = StyleSheet.create({
     color: '#1F2937',
   },
   logoutBtn: {
-    backgroundColor: '#F3F4F6',
+    backgroundColor: '#F5EEE6',
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 8,
   },
   logoutBtnText: {
     fontSize: 12,
-    color: '#6B7280',
+    color: '#82796F',
     fontWeight: '600',
   },
   guestBannerCard: {
@@ -953,13 +964,13 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   guestLoginBtn: {
-    backgroundColor: '#FF6B35',
+    backgroundColor: '#E96A35',
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 10,
   },
   guestLoginBtnText: {
-    color: '#FFFFFF',
+    color: '#FFFEFC',
     fontSize: 12,
     fontWeight: '700',
   },

@@ -9,6 +9,7 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
+import { platformShadow } from '@/lib/platformShadow';
 import { Text, View } from '@/components/Themed';
 import { signInWithEmail, signUpWithEmail } from '@/lib/api';
 import { feedback } from '@/lib/feedback';
@@ -219,10 +220,7 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     padding: 24,
     width: Math.min(SCREEN_WIDTH - 32, 420),
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.15,
-    shadowRadius: 16,
+    ...platformShadow('#000000', 0, 6, 0.15, 16),
     elevation: 8,
   },
   cardHeader: {
@@ -275,10 +273,7 @@ const styles = StyleSheet.create({
   },
   segmentBtnActive: {
     backgroundColor: '#FFFFFF',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
+    ...platformShadow('#000', 0, 2, 0.08, 4),
     elevation: 2,
   },
   segmentBtnText: {
@@ -330,10 +325,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     alignItems: 'center',
     marginBottom: 12,
-    shadowColor: '#FF6B35',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
+    ...platformShadow('#FF6B35', 0, 4, 0.25, 8),
     elevation: 3,
   },
   submitBtnText: {

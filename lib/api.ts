@@ -206,7 +206,7 @@ export async function submitSwipe(
   participantId: string,
   menuId: string,
   action: 'pass' | 'like' | 'super_like'
-): Promise<void> {
+): Promise<boolean> {
   const scoreWeight = action === 'super_like' ? 2 : action === 'like' ? 1 : 0;
 
   const { error } = await supabase
@@ -221,7 +221,10 @@ export async function submitSwipe(
 
   if (error) {
     console.error('Error submitting swipe:', error);
+    return false;
   }
+
+  return true;
 }
 
 // 8. Re-roll Room
@@ -268,14 +271,14 @@ export async function logDailyMeal(
 ): Promise<DailyLog> {
   const totalCalories = baseCalories + extraCalories;
 
-  // Prefer authenticated user id if logged in
   const { data: { user } } = await supabase.auth.getUser();
-  const effectiveIdentifier = user?.id || userIdentifier;
+  if (!user) throw new Error('กรุณาเข้าสู่ระบบก่อนบันทึกมื้ออาหาร');
 
   const { data, error } = await supabase
     .from('users_daily_logs')
     .insert({
-      user_identifier: effectiveIdentifier,
+      user_identifier: user.id,
+      user_id: user.id,
       menu_id: menuId,
       extra_calories: extraCalories,
       total_calories: totalCalories,
@@ -299,14 +302,14 @@ export async function logDailyMeal(
 export async function getDailyLogs(userIdentifier?: string): Promise<DailyLog[]> {
   const today = new Date().toISOString().split('T')[0];
 
-  // Prefer authenticated user id if logged in
   const { data: { user } } = await supabase.auth.getUser();
-  const effectiveIdentifier = user?.id || userIdentifier || 'guest';
+  const effectiveIdentifier = user?.id || userIdentifier;
+  if (!effectiveIdentifier) return [];
 
   const { data, error } = await supabase
     .from('users_daily_logs')
     .select('*, menus(*)')
-    .eq('user_identifier', effectiveIdentifier)
+    .eq('user_id', effectiveIdentifier)
     .eq('log_date', today)
     .order('logged_at', { ascending: false });
 
@@ -339,6 +342,13 @@ export async function getPublicDecks(): Promise<Deck[]> {
     created_at: d.created_at,
     dish_count: d.deck_menus?.[0]?.count ?? 0,
   }));
+}
+
+export async function resolveRoomRound(roomId: string, menuCount: number): Promise<{ status: 'matched' | 'finished' | 'swiping'; matched_menu_id: string | null }> {
+  const { data, error } = await supabase.rpc('resolve_room_round', { p_room_id: roomId, p_menu_count: menuCount });
+  if (error) throw error;
+  const result = Array.isArray(data) ? data[0] : data;
+  return result ?? { status: 'swiping', matched_menu_id: null };
 }
 
 // 13. Fetch Single Deck by Code
@@ -407,6 +417,9 @@ export async function createCustomDeck(params: {
   selectedMenuIds?: string[];
   newDishes?: CustomDishInput[];
 }): Promise<Deck> {
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error('กรุณาเข้าสู่ระบบก่อนสร้างสำรับอาหาร');
+
   // Generate random 4-character suffix for Deck code like DECK-A8K2
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let rand = '';
@@ -431,6 +444,7 @@ export async function createCustomDeck(params: {
       sodium_mg: Number(d.sodium_mg) || 600,
       is_neutral_dish: d.is_neutral_dish ?? false,
       carbon_kg_co2e: d.carbon_kg_co2e !== undefined ? Number(d.carbon_kg_co2e) : estimateDishCarbon(d.tags || [], d.category || ''),
+      owner_id: user.id,
     }));
 
     const { data: insertedMenus, error: menuErr } = await supabase
@@ -455,6 +469,7 @@ export async function createCustomDeck(params: {
       deck_code: deckCode,
       description: params.description?.trim() || null,
       is_public: params.isPublic ?? true,
+      owner_id: user.id,
     })
     .select()
     .single();
@@ -535,4 +550,263 @@ export async function signUpWithEmail(email: string, password: string) {
 export async function signOutUser() {
   const { error } = await supabase.auth.signOut();
   if (error) throw error;
+}
+
+// ====================================================================
+// ADMIN OPERATIONS (CRUD FOR MENUS & DECKS)
+// ====================================================================
+
+// 18. Admin: Fetch All Menus
+export async function fetchAllMenusAdmin(): Promise<Menu[]> {
+  const { data, error } = await supabase
+    .from('menus')
+    .select('*')
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    throw new Error(`โหลดรายการเมนูไม่สำเร็จ: ${error.message}`);
+  }
+  return (data || []) as Menu[];
+}
+
+// Helper to upload multiple images concurrently
+export async function uploadDishImages(uris: string[]): Promise<string[]> {
+  const uploadPromises = uris.map((uri) => uploadDishImage(uri));
+  return Promise.all(uploadPromises);
+}
+
+// 19. Admin: Create Menu
+export async function createMenuAdmin(menu: {
+  name_th: string;
+  name_en?: string | null;
+  category?: string;
+  image_url?: string | null;
+  image_urls?: string[];
+  tags?: string[];
+  calories: number;
+  protein_g: number;
+  carbs_g: number;
+  fat_g: number;
+  sodium_mg: number;
+  is_neutral_dish?: boolean;
+  carbon_kg_co2e?: number;
+}): Promise<Menu> {
+  const primaryImageUrl = (menu.image_urls && menu.image_urls.length > 0)
+    ? menu.image_urls[0]
+    : (menu.image_url?.trim() || null);
+
+  const cleanImageUrls = (menu.image_urls && menu.image_urls.length > 0)
+    ? menu.image_urls.filter(Boolean)
+    : (primaryImageUrl ? [primaryImageUrl] : []);
+
+  const { data, error } = await supabase
+    .from('menus')
+    .insert({
+      name_th: menu.name_th.trim(),
+      name_en: menu.name_en?.trim() || null,
+      category: menu.category?.trim() || 'general',
+      image_url: primaryImageUrl,
+      image_urls: cleanImageUrls,
+      tags: menu.tags || [],
+      calories: Number(menu.calories) || 0,
+      protein_g: Number(menu.protein_g) || 0,
+      carbs_g: Number(menu.carbs_g) || 0,
+      fat_g: Number(menu.fat_g) || 0,
+      sodium_mg: Number(menu.sodium_mg) || 0,
+      is_neutral_dish: menu.is_neutral_dish ?? false,
+      carbon_kg_co2e: Number(menu.carbon_kg_co2e) || 2.5,
+    })
+    .select()
+    .single();
+
+  if (error || !data) {
+    throw new Error(`เพิ่มเมนูอาหารไม่สำเร็จ: ${error?.message}`);
+  }
+  return data as Menu;
+}
+
+// 20. Admin: Update Menu
+export async function updateMenuAdmin(
+  id: string,
+  menu: {
+    name_th: string;
+    name_en?: string | null;
+    category?: string;
+    image_url?: string | null;
+    image_urls?: string[];
+    tags?: string[];
+    calories: number;
+    protein_g: number;
+    carbs_g: number;
+    fat_g: number;
+    sodium_mg: number;
+    is_neutral_dish?: boolean;
+    carbon_kg_co2e?: number;
+  }
+): Promise<Menu> {
+  const primaryImageUrl = (menu.image_urls && menu.image_urls.length > 0)
+    ? menu.image_urls[0]
+    : (menu.image_url?.trim() || null);
+
+  const cleanImageUrls = (menu.image_urls && menu.image_urls.length > 0)
+    ? menu.image_urls.filter(Boolean)
+    : (primaryImageUrl ? [primaryImageUrl] : []);
+
+  const { data, error } = await supabase
+    .from('menus')
+    .update({
+      name_th: menu.name_th.trim(),
+      name_en: menu.name_en?.trim() || null,
+      category: menu.category?.trim() || 'general',
+      image_url: primaryImageUrl,
+      image_urls: cleanImageUrls,
+      tags: menu.tags || [],
+      calories: Number(menu.calories) || 0,
+      protein_g: Number(menu.protein_g) || 0,
+      carbs_g: Number(menu.carbs_g) || 0,
+      fat_g: Number(menu.fat_g) || 0,
+      sodium_mg: Number(menu.sodium_mg) || 0,
+      is_neutral_dish: menu.is_neutral_dish ?? false,
+      carbon_kg_co2e: Number(menu.carbon_kg_co2e) || 2.5,
+    })
+    .eq('id', id)
+    .select()
+    .single();
+
+  if (error || !data) {
+    throw new Error(`แก้ไขเมนูอาหารไม่สำเร็จ: ${error?.message}`);
+  }
+  return data as Menu;
+}
+
+// 21. Admin: Delete Menu
+export async function deleteMenuAdmin(id: string): Promise<void> {
+  const { error } = await supabase
+    .from('menus')
+    .delete()
+    .eq('id', id);
+
+  if (error) {
+    throw new Error(`ลบเมนูอาหารไม่สำเร็จ: ${error.message}`);
+  }
+}
+
+// 22. Admin: Fetch All Decks
+export async function fetchAllDecksAdmin(): Promise<Deck[]> {
+  const { data, error } = await supabase
+    .from('decks')
+    .select('*, deck_menus(count)')
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    throw new Error(`โหลดรายการสำรับไม่สำเร็จ: ${error.message}`);
+  }
+  return (data || []).map((d: any) => ({
+    id: d.id,
+    title: d.title,
+    deck_code: d.deck_code,
+    description: d.description,
+    is_public: d.is_public,
+    created_at: d.created_at,
+    dish_count: d.deck_menus?.[0]?.count ?? 0,
+  }));
+}
+
+// 23. Admin: Get Deck Menu IDs
+export async function getDeckMenuIds(deckId: string): Promise<string[]> {
+  const { data, error } = await supabase
+    .from('deck_menus')
+    .select('menu_id')
+    .eq('deck_id', deckId);
+
+  if (error || !data) return [];
+  return data.map((item: any) => item.menu_id);
+}
+
+// 24. Admin: Create Deck
+export async function createDeckAdmin(
+  deck: { title: string; deck_code?: string; description?: string; is_public?: boolean },
+  menuIds: string[]
+): Promise<Deck> {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let rand = '';
+  for (let i = 0; i < 4; i++) {
+    rand += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  const deckCode = deck.deck_code?.trim() || `DECK-${rand}`;
+
+  const { data, error } = await supabase
+    .from('decks')
+    .insert({
+      title: deck.title.trim(),
+      deck_code: deckCode,
+      description: deck.description?.trim() || null,
+      is_public: deck.is_public ?? true,
+    })
+    .select()
+    .single();
+
+  if (error || !data) {
+    throw new Error(`สร้างสำรับไม่สำเร็จ: ${error?.message}`);
+  }
+
+  if (menuIds.length > 0) {
+    const relations = menuIds.map((mId) => ({
+      deck_id: data.id,
+      menu_id: mId,
+    }));
+    await supabase.from('deck_menus').insert(relations);
+  }
+
+  return {
+    ...data,
+    dish_count: menuIds.length,
+  };
+}
+
+// 25. Admin: Update Deck
+export async function updateDeckAdmin(
+  deckId: string,
+  deck: { title: string; deck_code: string; description?: string; is_public?: boolean },
+  menuIds: string[]
+): Promise<void> {
+  const { error } = await supabase
+    .from('decks')
+    .update({
+      title: deck.title.trim(),
+      deck_code: deck.deck_code.trim(),
+      description: deck.description?.trim() || null,
+      is_public: deck.is_public ?? true,
+    })
+    .eq('id', deckId);
+
+  if (error) {
+    throw new Error(`อัปเดตสำรับไม่สำเร็จ: ${error.message}`);
+  }
+
+  // Clear existing links and re-insert
+  await supabase.from('deck_menus').delete().eq('deck_id', deckId);
+
+  if (menuIds.length > 0) {
+    const relations = menuIds.map((mId) => ({
+      deck_id: deckId,
+      menu_id: mId,
+    }));
+    const { error: relError } = await supabase.from('deck_menus').insert(relations);
+    if (relError) {
+      console.error('Error updating deck_menus:', relError);
+    }
+  }
+}
+
+// 26. Admin: Delete Deck
+export async function deleteDeckAdmin(deckId: string): Promise<void> {
+  const { error } = await supabase
+    .from('decks')
+    .delete()
+    .eq('id', deckId);
+
+  if (error) {
+    throw new Error(`ลบสำรับไม่สำเร็จ: ${error.message}`);
+  }
 }

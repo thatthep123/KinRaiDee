@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState, useEffect, useMemo } from 'react';
 import {
   StyleSheet,
   Animated,
@@ -6,13 +6,17 @@ import {
   Dimensions,
   Image,
   TouchableOpacity,
+  Easing,
 } from 'react-native';
+import { platformShadow } from '@/lib/platformShadow';
 import { Text, View } from '@/components/Themed';
 import { Menu } from '@/lib/types';
 import { feedback } from '@/lib/feedback';
 import { getEcoTier } from '@/lib/sustainability';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
+const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
+const CARD_HEIGHT = Math.min(470, Math.max(400, SCREEN_HEIGHT * 0.61));
+const CARD_IMAGE_HEIGHT = Math.round(CARD_HEIGHT * 0.69);
 const SWIPE_THRESHOLD = SCREEN_WIDTH * 0.28;
 const SWIPE_UP_THRESHOLD = -90;
 
@@ -25,6 +29,41 @@ interface SwipeCardProps {
 export default function SwipeCard({ menu, onSwipe, onOpenNutrition }: SwipeCardProps) {
   const ecoTier = getEcoTier(menu.carbon_kg_co2e ?? 2.5);
   const pan = useRef(new Animated.ValueXY()).current;
+
+  // Multi-image state & helpers
+  const [imageIndex, setImageIndex] = useState(0);
+
+  useEffect(() => {
+    setImageIndex(0);
+  }, [menu.id]);
+
+  const images = useMemo(() => {
+    if (menu.image_urls && menu.image_urls.length > 0) {
+      return menu.image_urls;
+    }
+    if (menu.image_url) {
+      return [menu.image_url];
+    }
+    return ['https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=600'];
+  }, [menu.image_urls, menu.image_url]);
+
+  const activeImage = images[imageIndex] || images[0];
+
+  const handlePrevImage = (e: any) => {
+    e.stopPropagation?.();
+    if (imageIndex > 0) {
+      feedback.light();
+      setImageIndex((prev) => prev - 1);
+    }
+  };
+
+  const handleNextImage = (e: any) => {
+    e.stopPropagation?.();
+    if (imageIndex < images.length - 1) {
+      feedback.light();
+      setImageIndex((prev) => prev + 1);
+    }
+  };
 
   const panResponder = useRef(
     PanResponder.create({
@@ -41,7 +80,8 @@ export default function SwipeCard({ menu, onSwipe, onOpenNutrition }: SwipeCardP
           feedback.heavy();
           Animated.timing(pan, {
             toValue: { x: 0, y: -650 },
-            duration: 220,
+            duration: 280,
+            easing: Easing.out(Easing.cubic),
             useNativeDriver: false,
           }).start(() => onSwipe('super_like'));
         }
@@ -50,7 +90,8 @@ export default function SwipeCard({ menu, onSwipe, onOpenNutrition }: SwipeCardP
           feedback.medium();
           Animated.timing(pan, {
             toValue: { x: SCREEN_WIDTH + 120, y: gestureState.dy },
-            duration: 220,
+            duration: 280,
+            easing: Easing.out(Easing.cubic),
             useNativeDriver: false,
           }).start(() => onSwipe('like'));
         }
@@ -59,7 +100,8 @@ export default function SwipeCard({ menu, onSwipe, onOpenNutrition }: SwipeCardP
           feedback.light();
           Animated.timing(pan, {
             toValue: { x: -SCREEN_WIDTH - 120, y: gestureState.dy },
-            duration: 220,
+            duration: 280,
+            easing: Easing.out(Easing.cubic),
             useNativeDriver: false,
           }).start(() => onSwipe('pass'));
         }
@@ -81,24 +123,6 @@ export default function SwipeCard({ menu, onSwipe, onOpenNutrition }: SwipeCardP
     outputRange: ['-14deg', '0deg', '14deg'],
   });
 
-  const likeOpacity = pan.x.interpolate({
-    inputRange: [15, SWIPE_THRESHOLD],
-    outputRange: [0, 1],
-    extrapolate: 'clamp',
-  });
-
-  const passOpacity = pan.x.interpolate({
-    inputRange: [-SWIPE_THRESHOLD, -15],
-    outputRange: [1, 0],
-    extrapolate: 'clamp',
-  });
-
-  const cravingOpacity = pan.y.interpolate({
-    inputRange: [SWIPE_UP_THRESHOLD, -20],
-    outputRange: [1, 0],
-    extrapolate: 'clamp',
-  });
-
   return (
     <Animated.View
       style={[
@@ -113,32 +137,47 @@ export default function SwipeCard({ menu, onSwipe, onOpenNutrition }: SwipeCardP
       ]}
       {...panResponder.panHandlers}
     >
-      {/* LIKE STAMP */}
-      <Animated.View style={[styles.stamp, styles.likeStamp, { opacity: likeOpacity }]}>
-        <Text style={styles.likeStampText}>LIKE</Text>
-      </Animated.View>
-
-      {/* PASS STAMP */}
-      <Animated.View style={[styles.stamp, styles.passStamp, { opacity: passOpacity }]}>
-        <Text style={styles.passStampText}>PASS</Text>
-      </Animated.View>
-
-      {/* CRAVING STAMP */}
-      <Animated.View style={[styles.stamp, styles.cravingStamp, { opacity: cravingOpacity }]}>
-        <Text style={styles.cravingStampText}>CRAVING</Text>
-      </Animated.View>
-
       {/* Dish Image */}
       <View style={styles.imageWrapper}>
         <Image
           source={{
-            uri:
-              menu.image_url ||
-              'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=600',
+            uri: activeImage,
           }}
           style={styles.image}
           resizeMode="cover"
         />
+
+        {/* Tinder-style pagination bars at top of image */}
+        {images.length > 1 ? (
+          <View style={styles.paginationRow}>
+            {images.map((_, idx) => (
+              <View
+                key={idx}
+                style={[
+                  styles.paginationBar,
+                  idx === imageIndex ? styles.paginationBarActive : styles.paginationBarInactive,
+                ]}
+              />
+            ))}
+          </View>
+        ) : null}
+
+        {/* Tap areas for left (prev) and right (next) image navigation */}
+        {images.length > 1 ? (
+          <View style={[styles.tapNavigationOverlay, { pointerEvents: 'box-none' }]}>
+            <TouchableOpacity
+              style={styles.tapAreaLeft}
+              onPress={handlePrevImage}
+              activeOpacity={1}
+            />
+            <TouchableOpacity
+              style={styles.tapAreaRight}
+              onPress={handleNextImage}
+              activeOpacity={1}
+            />
+          </View>
+        ) : null}
+
         {/* Quick Nutrition & Eco Badges */}
         <View style={styles.badgeOverlay}>
           <View style={styles.calBadge}>
@@ -204,19 +243,20 @@ const styles = StyleSheet.create({
   cardContainer: {
     width: SCREEN_WIDTH - 36,
     maxWidth: 420,
-    height: 470,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    elevation: 4,
+    height: CARD_HEIGHT,
+    backgroundColor: '#FFFEFC',
+    borderRadius: 26,
+    elevation: 8,
     borderWidth: 1,
-    borderColor: '#E8E5E1',
+    borderColor: '#F1E3D6',
     overflow: 'hidden',
     alignSelf: 'center',
+    ...platformShadow('#382718', 0, 10, 0.16, 18),
   },
   imageWrapper: {
     width: '100%',
-    height: 330,
-    backgroundColor: '#F3F3F5',
+    height: CARD_IMAGE_HEIGHT,
+    backgroundColor: '#F5EEE6',
     position: 'relative',
   },
   image: {
@@ -238,7 +278,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   calBadgeText: {
-    color: '#FFFFFF',
+    color: '#FFFEFC',
     fontWeight: '700',
     fontSize: 13,
   },
@@ -249,7 +289,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   proteinBadgeText: {
-    color: '#FFFFFF',
+    color: '#FFFEFC',
     fontWeight: '700',
     fontSize: 13,
   },
@@ -266,8 +306,8 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   infoWrapper: {
-    padding: 16,
-    backgroundColor: '#FFFFFF',
+    padding: 18,
+    backgroundColor: '#FFFEFC',
     flex: 1,
     justifyContent: 'space-between',
   },
@@ -283,28 +323,28 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   nameTh: {
-    fontSize: 19,
+    fontSize: 21,
     fontWeight: '700',
-    color: '#1A1C24',
+    color: '#29251F',
     letterSpacing: -0.2,
   },
   nameEn: {
     fontSize: 13,
-    color: '#717684',
+    color: '#82796F',
     marginTop: 2,
   },
   infoButton: {
-    backgroundColor: '#F3F4F6',
+    backgroundColor: '#F5EEE6',
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#EDE2D7',
   },
   infoButtonText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#374151',
+    color: '#49433C',
   },
   tagsRow: {
     flexDirection: 'row',
@@ -313,7 +353,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   tagPill: {
-    backgroundColor: '#F4F4F6',
+    backgroundColor: '#F5EEE6',
     paddingHorizontal: 9,
     paddingVertical: 3,
     borderRadius: 6,
@@ -321,7 +361,7 @@ const styles = StyleSheet.create({
   tagPillText: {
     fontSize: 12,
     fontWeight: '500',
-    color: '#525866',
+    color: '#655D54',
   },
   neutralTagPill: {
     backgroundColor: '#ECFDF5',
@@ -341,50 +381,44 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#16A34A',
   },
-  stamp: {
+  paginationRow: {
     position: 'absolute',
+    top: 10,
+    left: 12,
+    right: 12,
+    flexDirection: 'row',
+    gap: 4,
     zIndex: 10,
-    borderWidth: 3,
-    borderRadius: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 4,
+    backgroundColor: 'transparent',
   },
-  likeStamp: {
+  paginationBar: {
+    flex: 1,
+    height: 3,
+    borderRadius: 2,
+  },
+  paginationBarActive: {
+    backgroundColor: '#FFFEFC',
+    ...platformShadow('#000', 0, 1, 0.5, 1),
+  },
+  paginationBarInactive: {
+    backgroundColor: 'rgba(255, 255, 255, 0.4)',
+  },
+  tapNavigationOverlay: {
+    position: 'absolute',
     top: 24,
-    right: 20,
-    borderColor: '#059669',
-    transform: [{ rotate: '12deg' }],
-    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    bottom: 50,
+    left: 0,
+    right: 0,
+    flexDirection: 'row',
+    zIndex: 5,
+    backgroundColor: 'transparent',
   },
-  likeStampText: {
-    color: '#059669',
-    fontSize: 22,
-    fontWeight: '800',
-    letterSpacing: 1,
+  tapAreaLeft: {
+    flex: 1,
+    backgroundColor: 'transparent',
   },
-  passStamp: {
-    top: 24,
-    left: 20,
-    borderColor: '#DC2626',
-    transform: [{ rotate: '-12deg' }],
-    backgroundColor: 'rgba(255, 255, 255, 0.92)',
-  },
-  passStampText: {
-    color: '#DC2626',
-    fontSize: 22,
-    fontWeight: '800',
-    letterSpacing: 1,
-  },
-  cravingStamp: {
-    bottom: 140,
-    alignSelf: 'center',
-    borderColor: '#EA580C',
-    backgroundColor: 'rgba(234, 88, 12, 0.95)',
-  },
-  cravingStampText: {
-    color: '#FFFFFF',
-    fontSize: 20,
-    fontWeight: '800',
-    letterSpacing: 1,
+  tapAreaRight: {
+    flex: 1,
+    backgroundColor: 'transparent',
   },
 });

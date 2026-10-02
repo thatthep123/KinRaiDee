@@ -21,7 +21,10 @@ SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({
-    SpaceMono: require('../assets/fonts/SpaceMono-Regular.ttf'),
+    'IBM Plex Sans Thai Regular': require('../assets/fonts/ibm-plex-sans-thai/IBMPlexSansThai-Regular.ttf'),
+    'IBM Plex Sans Thai Medium': require('../assets/fonts/ibm-plex-sans-thai/IBMPlexSansThai-Medium.ttf'),
+    'IBM Plex Sans Thai SemiBold': require('../assets/fonts/ibm-plex-sans-thai/IBMPlexSansThai-SemiBold.ttf'),
+    'IBM Plex Sans Thai Bold': require('../assets/fonts/ibm-plex-sans-thai/IBMPlexSansThai-Bold.ttf'),
   });
 
   // Expo Router uses Error Boundaries to catch errors in the navigation tree.

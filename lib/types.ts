@@ -4,6 +4,7 @@ export interface Menu {
   name_en?: string | null;
   category?: string;
   image_url?: string | null;
+  image_urls?: string[];
   tags: string[];
   calories: number;
   protein_g: number;
@@ -20,6 +21,7 @@ export interface Deck {
   deck_code: string;
   description?: string | null;
   is_public: boolean;
+  owner_id?: string | null;
   dish_count?: number;
   created_at?: string;
 }
@@ -29,6 +31,7 @@ export interface CustomDishInput {
   name_en?: string;
   category?: string;
   image_url?: string | null;
+  image_urls?: string[];
   calories: number;
   protein_g: number;
   carbs_g: number;
@@ -74,7 +77,8 @@ export interface Swipe {
 
 export interface DailyLog {
   id: string;
-  user_identifier: string;
+  user_identifier?: string;
+  user_id?: string;
   log_date: string;
   menu_id: string;
   extra_calories: number;

@@ -1,8 +1,11 @@
-import React from 'react';
-import { Modal, StyleSheet, TouchableOpacity, ScrollView, Image } from 'react-native';
+import React, { useState, useMemo } from 'react';
+import { Modal, StyleSheet, TouchableOpacity, ScrollView, Image, Dimensions } from 'react-native';
+import { platformShadow } from '@/lib/platformShadow';
 import { Text, View } from '@/components/Themed';
 import { Menu } from '@/lib/types';
 import { getEcoTier, calculateCarbonKmEquivalent } from '@/lib/sustainability';
+
+const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 interface NutritionModalProps {
   visible: boolean;
@@ -12,6 +15,18 @@ interface NutritionModalProps {
 
 export default function NutritionModal({ visible, menu, onClose }: NutritionModalProps) {
   if (!menu) return null;
+
+  const [activePhotoIndex, setActivePhotoIndex] = useState(0);
+
+  const allImages = useMemo(() => {
+    if (menu.image_urls && menu.image_urls.length > 0) {
+      return menu.image_urls;
+    }
+    if (menu.image_url) {
+      return [menu.image_url];
+    }
+    return [];
+  }, [menu.image_urls, menu.image_url]);
 
   const carbonVal = menu.carbon_kg_co2e !== undefined ? Number(menu.carbon_kg_co2e) : 2.5;
   const ecoTier = getEcoTier(carbonVal);
@@ -32,10 +47,48 @@ export default function NutritionModal({ visible, menu, onClose }: NutritionModa
           <View style={styles.handleBar} />
 
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-            {/* Header */}
-            {menu.image_url && (
-              <Image source={{ uri: menu.image_url }} style={styles.image} resizeMode="cover" />
-            )}
+            {/* Dish Photos Gallery */}
+            {allImages.length > 1 ? (
+              <View style={styles.modalGalleryWrapper}>
+                <ScrollView
+                  horizontal
+                  pagingEnabled
+                  showsHorizontalScrollIndicator={false}
+                  onScroll={(e) => {
+                    const width = e.nativeEvent.layoutMeasurement.width;
+                    if (width > 0) {
+                      const slide = Math.round(e.nativeEvent.contentOffset.x / width);
+                      setActivePhotoIndex(slide);
+                    }
+                  }}
+                  scrollEventThrottle={16}
+                  style={styles.modalGalleryScroll}
+                >
+                  {allImages.map((uri, idx) => (
+                    <Image
+                      key={idx}
+                      source={{ uri }}
+                      style={styles.modalGalleryImage}
+                      resizeMode="cover"
+                    />
+                  ))}
+                </ScrollView>
+                {/* Dots indicator */}
+                <View style={styles.modalGalleryDots}>
+                  {allImages.map((_, idx) => (
+                    <View
+                      key={idx}
+                      style={[
+                        styles.modalGalleryDot,
+                        idx === activePhotoIndex && styles.modalGalleryDotActive,
+                      ]}
+                    />
+                  ))}
+                </View>
+              </View>
+            ) : allImages.length === 1 ? (
+              <Image source={{ uri: allImages[0] }} style={styles.image} resizeMode="cover" />
+            ) : null}
 
             <View style={styles.header}>
               <Text style={styles.title}>{menu.name_th}</Text>
@@ -50,7 +103,7 @@ export default function NutritionModal({ visible, menu, onClose }: NutritionModa
               </View>
               <Text style={styles.calSub}>คิดเป็น {caloriePercent}% ของเป้าหมาย 2,000 kcal ต่อวัน</Text>
               <View style={styles.barBg}>
-                <View style={[styles.barFill, { width: `${caloriePercent}%`, backgroundColor: '#FF6B35' }]} />
+                <View style={[styles.barFill, { width: `${caloriePercent}%`, backgroundColor: '#E96A35' }]} />
               </View>
             </View>
 
@@ -64,7 +117,7 @@ export default function NutritionModal({ visible, menu, onClose }: NutritionModa
                 <Text style={styles.macroValue}>{menu.protein_g} กรัม ({proteinPercent}%)</Text>
               </View>
               <View style={styles.barBg}>
-                <View style={[styles.barFill, { width: `${proteinPercent}%`, backgroundColor: '#0D9488' }]} />
+                <View style={[styles.barFill, { width: `${proteinPercent}%`, backgroundColor: '#268F83' }]} />
               </View>
             </View>
 
@@ -159,9 +212,9 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   sheet: {
-    backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
+    backgroundColor: '#FFFEFC',
+    borderTopLeftRadius: 30,
+    borderTopRightRadius: 30,
     paddingHorizontal: 20,
     paddingTop: 12,
     paddingBottom: 30,
@@ -191,20 +244,22 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 22,
     fontWeight: '800',
-    color: '#2B2D42',
+    color: '#29251F',
   },
   subtitle: {
     fontSize: 14,
-    color: '#8D99AE',
+    color: '#82796F',
     marginTop: 2,
   },
   caloriesCard: {
     backgroundColor: '#FFF8F0',
-    borderRadius: 16,
-    padding: 16,
+    borderRadius: 20,
+    padding: 18,
     borderWidth: 1,
-    borderColor: '#FFE3D1',
+    borderColor: '#F1C9B3',
     marginBottom: 16,
+    ...platformShadow('#8A4B2A', 0, 4, 0.06, 10),
+    elevation: 2,
   },
   calRow: {
     flexDirection: 'row',
@@ -214,22 +269,22 @@ const styles = StyleSheet.create({
   calValue: {
     fontSize: 36,
     fontWeight: '900',
-    color: '#FF6B35',
+    color: '#E96A35',
   },
   calUnit: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#FF6B35',
+    color: '#E96A35',
     marginLeft: 6,
   },
   calSub: {
     fontSize: 13,
-    color: '#8D99AE',
+    color: '#82796F',
     marginVertical: 6,
   },
   barBg: {
     height: 8,
-    backgroundColor: '#E5E7EB',
+    backgroundColor: '#EDE2D7',
     borderRadius: 4,
     overflow: 'hidden',
     marginTop: 6,
@@ -241,7 +296,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#2B2D42',
+    color: '#29251F',
     marginBottom: 12,
   },
   macroItem: {
@@ -256,17 +311,17 @@ const styles = StyleSheet.create({
   macroName: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#2B2D42',
+    color: '#29251F',
   },
   macroValue: {
     fontSize: 13,
-    color: '#6B7280',
+    color: '#82796F',
     fontWeight: '500',
   },
   ecoCard: {
-    backgroundColor: '#F9FAFB',
-    borderRadius: 14,
-    padding: 14,
+    backgroundColor: '#F5F1E9',
+    borderRadius: 18,
+    padding: 16,
     marginBottom: 16,
     borderWidth: 1.5,
   },
@@ -294,24 +349,24 @@ const styles = StyleSheet.create({
   ecoCarbonUnit: {
     fontSize: 12,
     fontWeight: '500',
-    color: '#6B7280',
+    color: '#82796F',
   },
   ecoDesc: {
     fontSize: 13,
-    color: '#4B5563',
+    color: '#5D554C',
     lineHeight: 18,
     marginBottom: 8,
   },
   ecoComparisonBox: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#FFFEFC',
     padding: 8,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#EDE2D7',
   },
   ecoComparisonText: {
     fontSize: 12,
-    color: '#4B5563',
+    color: '#5D554C',
   },
   tagsContainer: {
     flexDirection: 'row',
@@ -321,26 +376,63 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   tagBadge: {
-    backgroundColor: '#F3F4F6',
+    backgroundColor: '#F5EEE6',
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 12,
   },
   tagText: {
     fontSize: 12,
-    color: '#4B5563',
+    color: '#5D554C',
     fontWeight: '600',
   },
   closeButton: {
-    backgroundColor: '#2B2D42',
+    backgroundColor: '#29251F',
     paddingVertical: 14,
     borderRadius: 14,
     alignItems: 'center',
     marginTop: 8,
   },
   closeButtonText: {
-    color: '#FFFFFF',
+    color: '#FFFEFC',
     fontSize: 15,
     fontWeight: '700',
+  },
+  modalGalleryWrapper: {
+    marginBottom: 14,
+    borderRadius: 16,
+    overflow: 'hidden',
+    position: 'relative',
+    backgroundColor: '#F5EEE6',
+  },
+  modalGalleryScroll: {
+    width: '100%',
+    height: 190,
+  },
+  modalGalleryImage: {
+    width: SCREEN_WIDTH - 40,
+    height: 190,
+    borderRadius: 16,
+  },
+  modalGalleryDots: {
+    position: 'absolute',
+    bottom: 8,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    gap: 6,
+    backgroundColor: 'rgba(0, 0, 0, 0.4)',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 10,
+  },
+  modalGalleryDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: 'rgba(255, 255, 255, 0.5)',
+  },
+  modalGalleryDotActive: {
+    backgroundColor: '#FFFEFC',
+    width: 14,
   },
 });

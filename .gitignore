@@ -40,3 +40,9 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Antigravity / Agents
+.agents/
+skills-lock.json
+supabase/.temp/
+

@@ -1,25 +1,25 @@
 ﻿/**
  * KinRaiDee Color Palette (Warm Appetite Theme)
  */
-const tintColorLight = '#FF6B35'; // Tangerine Orange
-const tintColorDark = '#FF8C5A';
+const tintColorLight = '#E96A35'; // Toasted tangerine
+const tintColorDark = '#FF9B6A';
 
 export default {
-  primary: '#FF6B35',      // Tangerine Orange
-  secondary: '#2EC4B6',    // Mint Teal / Like
-  superLike: '#FF9F1C',    // Golden Fire / Super Like
-  danger: '#E71D36',       // Coral Red / Pass
-  creamBg: '#FFFDF9',      // Warm Milk
-  cardBg: '#FFFFFF',
-  textDark: '#2B2D42',     // Dark Charcoal
-  textMuted: '#8D99AE',    // Slate Grey
-  border: '#F0E6DF',
+  primary: '#E96A35',      // Toasted tangerine
+  secondary: '#268F83',    // Deep mint
+  superLike: '#D98B22',    // Warm saffron
+  danger: '#C95145',       // Tomato
+  creamBg: '#FFF9F2',      // Warm cream
+  cardBg: '#FFFEFC',
+  textDark: '#29251F',     // Warm charcoal
+  textMuted: '#82796F',    // Warm slate
+  border: '#EDE2D7',
   
   light: {
-    text: '#2B2D42',
-    background: '#FFFDF9',
+    text: '#29251F',
+    background: '#FFF9F2',
     tint: tintColorLight,
-    tabIconDefault: '#C5CCD6',
+    tabIconDefault: '#A69B90',
     tabIconSelected: tintColorLight,
   },
   dark: {

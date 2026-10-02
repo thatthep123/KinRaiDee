@@ -2,7 +2,7 @@
  * Learn more about Light and Dark modes:
  * https://docs.expo.io/guides/color-schemes/
  */
-import { Text as DefaultText, View as DefaultView } from 'react-native';
+import { StyleSheet, Text as DefaultText, View as DefaultView } from 'react-native';
 
 import { useColorScheme } from './useColorScheme';
 
@@ -33,8 +33,20 @@ export function useThemeColor(
 export function Text(props: TextProps) {
   const { style, lightColor, darkColor, ...otherProps } = props;
   const color = useThemeColor({ light: lightColor, dark: darkColor }, 'text');
+  const flatStyle = StyleSheet.flatten(style);
+  const requestedWeight = flatStyle?.fontWeight ?? '400';
+  const numericWeight = typeof requestedWeight === 'number'
+    ? requestedWeight
+    : requestedWeight === 'bold' ? 700 : Number.parseInt(requestedWeight, 10) || 400;
+  const fontFamily = numericWeight >= 700
+    ? 'IBM Plex Sans Thai Bold'
+    : numericWeight >= 600
+      ? 'IBM Plex Sans Thai SemiBold'
+      : numericWeight >= 500
+        ? 'IBM Plex Sans Thai Medium'
+        : 'IBM Plex Sans Thai Regular';
 
-  return <DefaultText style={[{ color }, style]} {...otherProps} />;
+  return <DefaultText style={[{ color }, style, { fontFamily, fontWeight: 'normal' }]} {...otherProps} />;
 }
 
 export function View(props: ViewProps) {

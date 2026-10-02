@@ -12,6 +12,7 @@ import {
   Dimensions,
   Platform,
 } from 'react-native';
+import { platformShadow } from '@/lib/platformShadow';
 import { Text, View } from '@/components/Themed';
 import { Deck, Menu, CustomDishInput, VETO_FILTERS } from '@/lib/types';
 import {
@@ -20,12 +21,14 @@ import {
   getDeckMenus,
   createCustomDeck,
   uploadDishImage,
+  getSessionUser,
 } from '@/lib/api';
 import { supabase } from '@/lib/supabase';
 import { feedback } from '@/lib/feedback';
 import { estimateDishCarbon, getEcoTier } from '@/lib/sustainability';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
+import AuthModal from '@/components/AuthModal';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -61,10 +64,15 @@ export default function DecksScreen() {
 
   // Success Created Deck Modal
   const [createdDeck, setCreatedDeck] = useState<Deck | null>(null);
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [currentUser, setCurrentUser] = useState<any>(null);
 
   useEffect(() => {
     loadDecks();
     loadSystemMenus();
+    getSessionUser().then(setCurrentUser);
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => setCurrentUser(session?.user ?? null));
+    return () => subscription.unsubscribe();
   }, []);
 
   const loadDecks = async () => {
@@ -286,7 +294,7 @@ export default function DecksScreen() {
             <TextInput
               style={styles.searchInput}
               placeholder="ค้นหารหัสสำรับ เช่น LUNCH-TOP"
-              placeholderTextColor="#9CA3AF"
+              placeholderTextColor="#9A9085"
               value={searchCode}
               onChangeText={setSearchCode}
               autoCapitalize="characters"
@@ -302,7 +310,7 @@ export default function DecksScreen() {
             onPress={handleSearchDeck}
             disabled={searching}>
             {searching ? (
-              <ActivityIndicator color="#FFFFFF" size="small" />
+              <ActivityIndicator color="#FFFEFC" size="small" />
             ) : (
               <Text style={styles.searchBtnText}>ค้นหา</Text>
             )}
@@ -314,7 +322,8 @@ export default function DecksScreen() {
           style={styles.createDeckBtn}
           onPress={() => {
             feedback.selection();
-            setShowCreateModal(true);
+            if (currentUser) setShowCreateModal(true);
+            else setShowAuthModal(true);
           }}>
           <Text style={styles.createDeckBtnIcon}>✨</Text>
           <Text style={styles.createDeckBtnText}>+ สร้างสำรับอาหารใหม่ของกลุ่มคุณ</Text>
@@ -331,7 +340,7 @@ export default function DecksScreen() {
         {/* Loading State */}
         {loading && (
           <View style={styles.centerBox}>
-            <ActivityIndicator size="large" color="#FF6B35" />
+            <ActivityIndicator size="large" color="#E96A35" />
             <Text style={styles.loadingText}>กำลังโหลดสำรับอาหาร...</Text>
           </View>
         )}
@@ -433,7 +442,7 @@ export default function DecksScreen() {
 
             {loadingMenus ? (
               <View style={styles.centerBox}>
-                <ActivityIndicator color="#FF6B35" />
+                <ActivityIndicator color="#E96A35" />
               </View>
             ) : (
               <ScrollView style={styles.modalMenuList} showsVerticalScrollIndicator={false}>
@@ -494,7 +503,7 @@ export default function DecksScreen() {
               <TextInput
                 style={styles.formInput}
                 placeholder="เช่น ร้านเด็ดรอบออฟฟิศ, เมนูคลีนสายฟิต"
-                placeholderTextColor="#9CA3AF"
+                placeholderTextColor="#9A9085"
                 value={deckTitle}
                 onChangeText={setDeckTitle}
               />
@@ -503,7 +512,7 @@ export default function DecksScreen() {
               <TextInput
                 style={[styles.formInput, { height: 60, textAlignVertical: 'top' }]}
                 placeholder="บอกเพื่อนว่าสำรับนี้เหมาะกับมื้อไหน..."
-                placeholderTextColor="#9CA3AF"
+                placeholderTextColor="#9A9085"
                 multiline
                 value={deckDesc}
                 onChangeText={setDeckDesc}
@@ -544,7 +553,7 @@ export default function DecksScreen() {
                 <TextInput
                   style={styles.formInput}
                   placeholder="เช่น ข้าวหมูกรอบหน้า ม., ก๋วยเตี๋ยวต้มยำพิเศษ"
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor="#9A9085"
                   value={newDishName}
                   onChangeText={setNewDishName}
                 />
@@ -632,7 +641,7 @@ export default function DecksScreen() {
                   onPress={handleAddCustomDishToList}
                   disabled={uploadingImage}>
                   {uploadingImage ? (
-                    <ActivityIndicator color="#FFFFFF" size="small" />
+                    <ActivityIndicator color="#FFFEFC" size="small" />
                   ) : (
                     <Text style={styles.addDishToListBtnText}>+ บันทึกเมนูนี้ลงในสำรับ</Text>
                   )}
@@ -664,7 +673,7 @@ export default function DecksScreen() {
                 onPress={handleCreateDeckSubmit}
                 disabled={isSubmitting}>
                 {isSubmitting ? (
-                  <ActivityIndicator color="#FFFFFF" />
+                  <ActivityIndicator color="#FFFEFC" />
                 ) : (
                   <Text style={styles.submitCreateBtnText}>
                     🎉 บันทึกและสร้างสำรับ (
@@ -720,6 +729,13 @@ export default function DecksScreen() {
           </View>
         </View>
       </Modal>
+      <AuthModal
+        visible={showAuthModal}
+        onClose={() => setShowAuthModal(false)}
+        title="เข้าสู่ระบบเพื่อสร้างสำรับ"
+        subtitle="สำรับและเมนูที่คุณสร้างจะผูกกับบัญชี เพื่อให้จัดการและแก้ไขได้อย่างปลอดภัย"
+        onSuccess={(user) => { setCurrentUser(user); setShowAuthModal(false); setShowCreateModal(true); }}
+      />
     </View>
   );
 }
@@ -727,21 +743,27 @@ export default function DecksScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFFDF9',
+    width: '100%',
+    maxWidth: Platform.OS === 'web' ? 680 : 480,
+    alignSelf: 'center',
+    backgroundColor: '#FFF9F2',
   },
   scrollContent: {
-    padding: 16,
-    paddingBottom: 40,
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 44,
   },
   bannerCard: {
     flexDirection: 'row',
-    backgroundColor: '#FFF2EB',
-    borderRadius: 16,
-    padding: 16,
+    backgroundColor: '#FFF0E5',
+    borderRadius: 22,
+    padding: 19,
     alignItems: 'center',
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: '#FFDEC9',
+    borderColor: '#F1C9B3',
+    ...platformShadow('#8A4B2A', 0, 5, 0.07, 12),
+    elevation: 2,
   },
   bannerEmoji: {
     fontSize: 34,
@@ -754,12 +776,12 @@ const styles = StyleSheet.create({
   bannerTitle: {
     fontSize: 16,
     fontWeight: '800',
-    color: '#FF6B35',
+    color: '#E96A35',
     marginBottom: 4,
   },
   bannerSubtitle: {
     fontSize: 12,
-    color: '#6B7280',
+    color: '#82796F',
     lineHeight: 18,
   },
   actionRow: {
@@ -772,12 +794,12 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
+    backgroundColor: '#FFFEFC',
+    borderRadius: 15,
     paddingHorizontal: 12,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
-    height: 46,
+    borderColor: '#EDE2D7',
+    height: 50,
   },
   searchIcon: {
     fontSize: 16,
@@ -786,16 +808,16 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     fontSize: 14,
-    color: '#2B2D42',
+    color: '#29251F',
     fontWeight: '600',
   },
   clearText: {
-    color: '#9CA3AF',
+    color: '#9A9085',
     fontSize: 16,
     padding: 4,
   },
   searchBtn: {
-    backgroundColor: '#2B2D42',
+    backgroundColor: '#29251F',
     paddingHorizontal: 18,
     borderRadius: 12,
     justifyContent: 'center',
@@ -803,7 +825,7 @@ const styles = StyleSheet.create({
     height: 46,
   },
   searchBtnText: {
-    color: '#FFFFFF',
+    color: '#FFFEFC',
     fontWeight: '700',
     fontSize: 14,
   },
@@ -811,22 +833,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#FF6B35',
-    borderRadius: 14,
-    paddingVertical: 14,
+    backgroundColor: '#E96A35',
+    borderRadius: 17,
+    paddingVertical: 16,
     marginBottom: 20,
-    shadowColor: '#FF6B35',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 4,
+    ...platformShadow('#E96A35', 0, 4, 0.22, 12),
+    elevation: 5,
   },
   createDeckBtnIcon: {
     fontSize: 18,
     marginRight: 8,
   },
   createDeckBtnText: {
-    color: '#FFFFFF',
+    color: '#FFFEFC',
     fontWeight: '800',
     fontSize: 15,
   },
@@ -840,11 +859,11 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 16,
     fontWeight: '800',
-    color: '#2B2D42',
+    color: '#29251F',
   },
   refreshText: {
     fontSize: 13,
-    color: '#FF6B35',
+    color: '#E96A35',
     fontWeight: '600',
   },
   centerBox: {
@@ -855,16 +874,16 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     marginTop: 12,
-    color: '#6B7280',
+    color: '#82796F',
     fontSize: 14,
   },
   emptyBox: {
     padding: 40,
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#FFFEFC',
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#F3F4F6',
+    borderColor: '#F5EEE6',
   },
   emptyEmoji: {
     fontSize: 48,
@@ -873,26 +892,23 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#2B2D42',
+    color: '#29251F',
     marginBottom: 4,
   },
   emptySub: {
     fontSize: 13,
-    color: '#9CA3AF',
+    color: '#9A9085',
     textAlign: 'center',
   },
   deckCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 16,
+    backgroundColor: '#FFFEFC',
+    borderRadius: 22,
+    padding: 19,
     marginBottom: 14,
     borderWidth: 1,
-    borderColor: '#EFEAE6',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    elevation: 2,
+    borderColor: '#EDE2D7',
+    ...platformShadow('#000000', 0, 2, 0.07, 12),
+    elevation: 3,
   },
   deckCardHeader: {
     flexDirection: 'row',
@@ -908,8 +924,8 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   deckBadge: {
-    backgroundColor: '#FFF0EA',
-    color: '#FF6B35',
+    backgroundColor: '#FFF0E5',
+    color: '#E96A35',
     fontSize: 11,
     fontWeight: '700',
     paddingHorizontal: 8,
@@ -917,13 +933,13 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   deckCodeTag: {
-    color: '#6B7280',
+    color: '#82796F',
     fontSize: 12,
     fontWeight: '700',
     letterSpacing: 0.5,
   },
   deckDishCount: {
-    backgroundColor: '#F3F4F6',
+    backgroundColor: '#F5EEE6',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
@@ -931,17 +947,17 @@ const styles = StyleSheet.create({
   deckDishCountText: {
     fontSize: 11,
     fontWeight: '600',
-    color: '#4B5563',
+    color: '#5D554C',
   },
   deckTitle: {
     fontSize: 16,
     fontWeight: '800',
-    color: '#2B2D42',
+    color: '#29251F',
     marginBottom: 4,
   },
   deckDesc: {
     fontSize: 13,
-    color: '#6B7280',
+    color: '#82796F',
     lineHeight: 18,
     marginBottom: 12,
   },
@@ -950,7 +966,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     gap: 8,
     borderTopWidth: 1,
-    borderTopColor: '#F3F4F6',
+    borderTopColor: '#F5EEE6',
     paddingTop: 10,
     backgroundColor: 'transparent',
   },
@@ -958,18 +974,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 8,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: '#F5EEE6',
   },
   deckActionText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#4B5563',
+    color: '#5D554C',
   },
   playDeckBtn: {
-    backgroundColor: '#FF6B35',
+    backgroundColor: '#E96A35',
   },
   playDeckBtnText: {
-    color: '#FFFFFF',
+    color: '#FFFEFC',
     fontWeight: '700',
     fontSize: 12,
   },
@@ -979,14 +995,14 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   detailModalSheet: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#FFFEFC',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     padding: 20,
     maxHeight: '85%',
   },
   createModalSheet: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#FFFEFC',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     padding: 20,
@@ -1001,24 +1017,24 @@ const styles = StyleSheet.create({
   },
   modalDeckCode: {
     fontSize: 13,
-    color: '#FF6B35',
+    color: '#E96A35',
     fontWeight: '800',
     letterSpacing: 0.5,
   },
   modalDeckTitle: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#2B2D42',
+    color: '#29251F',
     marginTop: 2,
   },
   createModalTitle: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#2B2D42',
+    color: '#29251F',
   },
   closeBtn: {
     padding: 6,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: '#F5EEE6',
     borderRadius: 20,
     width: 32,
     height: 32,
@@ -1028,11 +1044,11 @@ const styles = StyleSheet.create({
   closeBtnText: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#6B7280',
+    color: '#82796F',
   },
   modalDeckDesc: {
     fontSize: 13,
-    color: '#6B7280',
+    color: '#82796F',
     marginBottom: 12,
     lineHeight: 18,
   },
@@ -1043,7 +1059,7 @@ const styles = StyleSheet.create({
   detailDishTitle: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#4B5563',
+    color: '#5D554C',
   },
   modalMenuList: {
     maxHeight: 320,
@@ -1054,7 +1070,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 8,
     borderBottomWidth: 1,
-    borderBottomColor: '#F3F4F6',
+    borderBottomColor: '#F5EEE6',
     backgroundColor: 'transparent',
   },
   detailMenuThumb: {
@@ -1067,7 +1083,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 8,
-    backgroundColor: '#FFF2EB',
+    backgroundColor: '#FFF0E5',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
@@ -1079,7 +1095,7 @@ const styles = StyleSheet.create({
   detailMenuName: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#2B2D42',
+    color: '#29251F',
     marginBottom: 4,
   },
   detailNutriRow: {
@@ -1089,12 +1105,12 @@ const styles = StyleSheet.create({
   },
   detailCalBadge: {
     fontSize: 11,
-    color: '#FF6B35',
+    color: '#E96A35',
     fontWeight: '600',
   },
   detailProteinBadge: {
     fontSize: 11,
-    color: '#10B981',
+    color: '#268F83',
     fontWeight: '600',
   },
   modalBottomActions: {
@@ -1102,13 +1118,13 @@ const styles = StyleSheet.create({
     paddingTop: 8,
   },
   modalPlayBtn: {
-    backgroundColor: '#FF6B35',
+    backgroundColor: '#E96A35',
     paddingVertical: 14,
     borderRadius: 14,
     alignItems: 'center',
   },
   modalPlayBtnText: {
-    color: '#FFFFFF',
+    color: '#FFFEFC',
     fontWeight: '800',
     fontSize: 15,
   },
@@ -1118,14 +1134,14 @@ const styles = StyleSheet.create({
   inputLabel: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#374151',
+    color: '#49433C',
     marginBottom: 6,
     marginTop: 10,
   },
   formInput: {
     backgroundColor: '#F9FAFB',
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#EDE2D7',
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -1140,31 +1156,31 @@ const styles = StyleSheet.create({
   subSectionTitle: {
     fontSize: 13,
     fontWeight: '800',
-    color: '#FF6B35',
+    color: '#E96A35',
   },
   chipScroll: {
     marginVertical: 6,
   },
   menuSelectChip: {
-    backgroundColor: '#F3F4F6',
+    backgroundColor: '#F5EEE6',
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 20,
     marginRight: 8,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#EDE2D7',
   },
   menuSelectChipActive: {
-    backgroundColor: '#FFF2EB',
-    borderColor: '#FF6B35',
+    backgroundColor: '#FFF0E5',
+    borderColor: '#E96A35',
   },
   menuSelectChipText: {
     fontSize: 13,
-    color: '#4B5563',
+    color: '#5D554C',
     fontWeight: '600',
   },
   menuSelectChipTextActive: {
-    color: '#FF6B35',
+    color: '#E96A35',
     fontWeight: '700',
   },
   customDishBox: {
@@ -1172,7 +1188,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     padding: 14,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#EDE2D7',
     marginTop: 6,
   },
   macroInputRow: {
@@ -1190,21 +1206,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 12,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#FFFEFC',
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#EDE2D7',
   },
   tagBadgeActive: {
-    backgroundColor: '#FF6B35',
-    borderColor: '#FF6B35',
+    backgroundColor: '#E96A35',
+    borderColor: '#E96A35',
   },
   tagBadgeText: {
     fontSize: 11,
-    color: '#4B5563',
+    color: '#5D554C',
     fontWeight: '600',
   },
   tagBadgeTextActive: {
-    color: '#FFFFFF',
+    color: '#FFFEFC',
   },
   imagePickerRow: {
     flexDirection: 'row',
@@ -1215,7 +1231,7 @@ const styles = StyleSheet.create({
   },
   imagePickerBtn: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#FFFEFC',
     borderWidth: 1,
     borderColor: '#D1D5DB',
     borderRadius: 10,
@@ -1225,7 +1241,7 @@ const styles = StyleSheet.create({
   imagePickerBtnText: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#374151',
+    color: '#49433C',
   },
   previewImageThumb: {
     width: 44,
@@ -1233,27 +1249,27 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   addDishToListBtn: {
-    backgroundColor: '#2B2D42',
+    backgroundColor: '#29251F',
     paddingVertical: 10,
     borderRadius: 10,
     alignItems: 'center',
     marginTop: 10,
   },
   addDishToListBtnText: {
-    color: '#FFFFFF',
+    color: '#FFFEFC',
     fontSize: 13,
     fontWeight: '700',
   },
   addedDishesList: {
     marginTop: 12,
     padding: 10,
-    backgroundColor: '#FFF2EB',
+    backgroundColor: '#FFF0E5',
     borderRadius: 10,
   },
   addedDishesTitle: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#FF6B35',
+    color: '#E96A35',
     marginBottom: 6,
   },
   addedDishRow: {
@@ -1264,12 +1280,12 @@ const styles = StyleSheet.create({
   },
   addedDishName: {
     fontSize: 12,
-    color: '#2B2D42',
+    color: '#29251F',
     fontWeight: '600',
   },
   addedDishCal: {
     fontSize: 12,
-    color: '#FF6B35',
+    color: '#E96A35',
     fontWeight: '700',
   },
   addedDishCarbon: {
@@ -1310,31 +1326,28 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: '#F3F4F6',
+    borderTopColor: '#F5EEE6',
   },
   submitCreateBtn: {
-    backgroundColor: '#FF6B35',
+    backgroundColor: '#E96A35',
     paddingVertical: 14,
     borderRadius: 14,
     alignItems: 'center',
   },
   submitCreateBtnText: {
-    color: '#FFFFFF',
+    color: '#FFFEFC',
     fontWeight: '800',
     fontSize: 15,
   },
   successModalCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#FFFEFC',
     marginHorizontal: 24,
     borderRadius: 24,
     padding: 24,
     alignItems: 'center',
     alignSelf: 'center',
     width: SCREEN_WIDTH - 48,
-    shadowColor: '#000',
-    shadowOpacity: 0.15,
-    shadowRadius: 16,
-    elevation: 8,
+    ...platformShadow('#000', 0, 0, 0.15, 16),
   },
   successEmoji: {
     fontSize: 48,
@@ -1343,34 +1356,34 @@ const styles = StyleSheet.create({
   successTitle: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#2B2D42',
+    color: '#29251F',
     marginBottom: 4,
   },
   successDeckName: {
     fontSize: 14,
-    color: '#6B7280',
+    color: '#82796F',
     marginBottom: 16,
     textAlign: 'center',
   },
   codeShareCard: {
-    backgroundColor: '#FFF2EB',
+    backgroundColor: '#FFF0E5',
     borderRadius: 14,
     padding: 16,
     width: '100%',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#FFDEC9',
+    borderColor: '#F1C9B3',
     marginBottom: 16,
   },
   codeShareLabel: {
     fontSize: 12,
-    color: '#6B7280',
+    color: '#82796F',
     marginBottom: 4,
   },
   codeShareValue: {
     fontSize: 24,
     fontWeight: '800',
-    color: '#FF6B35',
+    color: '#E96A35',
     letterSpacing: 2,
   },
   successBtnRow: {
@@ -1382,7 +1395,7 @@ const styles = StyleSheet.create({
   },
   successShareBtn: {
     flex: 1,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: '#F5EEE6',
     paddingVertical: 12,
     borderRadius: 12,
     alignItems: 'center',
@@ -1390,11 +1403,11 @@ const styles = StyleSheet.create({
   successShareBtnText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#374151',
+    color: '#49433C',
   },
   successPlayBtn: {
     flex: 1,
-    backgroundColor: '#FF6B35',
+    backgroundColor: '#E96A35',
     paddingVertical: 12,
     borderRadius: 12,
     alignItems: 'center',
@@ -1402,14 +1415,14 @@ const styles = StyleSheet.create({
   successPlayBtnText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: '#FFFEFC',
   },
   successDismissBtn: {
     paddingVertical: 8,
   },
   successDismissText: {
     fontSize: 13,
-    color: '#9CA3AF',
+    color: '#9A9085',
     fontWeight: '600',
   },
 });

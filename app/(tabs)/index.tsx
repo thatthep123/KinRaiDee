@@ -4,12 +4,15 @@ import {
   TouchableOpacity,
   ScrollView,
   TextInput,
+  Image,
   ActivityIndicator,
   Alert,
   Share,
   Animated,
   Dimensions,
+  Platform,
 } from 'react-native';
+import { platformShadow } from '@/lib/platformShadow';
 import { Text, View } from '@/components/Themed';
 import { supabase } from '@/lib/supabase';
 import {
@@ -29,6 +32,7 @@ import {
   submitSwipe,
   getMatchedMenu,
   getPublicDecks,
+  resolveRoomRound,
 } from '@/lib/api';
 import { feedback } from '@/lib/feedback';
 import SwipeCard from '@/components/SwipeCard';
@@ -37,7 +41,9 @@ import LiveInteractionOverlay from '@/components/LiveInteractionOverlay';
 import MatchCelebration from '@/components/MatchCelebration';
 import { useLocalSearchParams } from 'expo-router';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
+const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
+const MATCH_CARD_HEIGHT = Math.min(470, Math.max(400, SCREEN_HEIGHT * 0.61));
+const ACTION_BUTTON_SIZE = Math.min(68, Math.max(58, (SCREEN_WIDTH - 88) / 4));
 const REACTION_EMOJIS = ['🤤', '🌶️', '😋', '🍗', '🍻'];
 
 export default function MatchScreen() {
@@ -73,17 +79,35 @@ export default function MatchScreen() {
   const [deckMenus, setDeckMenus] = useState<Menu[]>([]);
   const [currentMenuIndex, setCurrentMenuIndex] = useState(0);
   const [matchedMenu, setMatchedMenu] = useState<Menu | null>(null);
+  const [hasFinishedSwiping, setHasFinishedSwiping] = useState(false);
 
   // Nutrition Modal
   const [inspectMenu, setInspectMenu] = useState<Menu | null>(null);
 
   // Live Interaction & Hype Alert
   const [currentHype, setCurrentHype] = useState<{ id: string; user: string; dish: string } | null>(null);
+  const [friendLikeNotices, setFriendLikeNotices] = useState<
+    Array<{ id: string; user: string; dish: string }>
+  >([]);
   const [floatingEmojis, setFloatingEmojis] = useState<
     Array<{ id: string; emoji: string; x: number; animY: Animated.Value; animOpacity: Animated.Value }>
   >([]);
 
   const channelRef = useRef<any>(null);
+  const myParticipantRef = useRef<Participant | null>(null);
+  const currentFriendLike = friendLikeNotices[0] ?? null;
+
+  useEffect(() => {
+    if (!currentFriendLike) return;
+
+    const timeout = setTimeout(() => {
+      setFriendLikeNotices((notices) =>
+        notices[0]?.id === currentFriendLike.id ? notices.slice(1) : notices
+      );
+    }, 2800);
+
+    return () => clearTimeout(timeout);
+  }, [currentFriendLike?.id]);
 
   // -------------------------------------------------------------
   // Realtime Subscriptions
@@ -141,6 +165,27 @@ export default function MatchScreen() {
         dish: payload.dish,
       });
       setTimeout(() => setCurrentHype(null), 3000);
+    });
+
+    channel.on('broadcast', { event: 'friend_liked_dish' }, ({ payload }) => {
+      if (
+        !payload ||
+        payload.participantId === myParticipantRef.current?.id ||
+        typeof payload.user !== 'string' ||
+        typeof payload.dish !== 'string' ||
+        payload.action !== 'like'
+      ) {
+        return;
+      }
+
+      setFriendLikeNotices((notices) => [
+        ...notices.slice(-2),
+        {
+          id: `${Date.now()}-${Math.random()}`,
+          user: payload.user,
+          dish: payload.dish,
+        },
+      ]);
     });
 
     channel.on('broadcast', { event: 'reaction' }, ({ payload }) => {
@@ -226,6 +271,7 @@ export default function MatchScreen() {
         selectedDeckId
       );
       setRoom(newRoom);
+      myParticipantRef.current = participant;
       setMyParticipant(participant);
       setParticipants([participant]);
 
@@ -261,6 +307,7 @@ export default function MatchScreen() {
         selectedVetos
       );
       setRoom(joinedRoom);
+      myParticipantRef.current = participant;
       setMyParticipant(participant);
       const allP = await getRoomParticipants(joinedRoom.id);
       setParticipants(allP);
@@ -325,7 +372,22 @@ export default function MatchScreen() {
       });
     }
 
-    await submitSwipe(room.id, myParticipant.id, currentDish.id, action);
+    const swipeSaved = await submitSwipe(room.id, myParticipant.id, currentDish.id, action);
+
+    if (swipeSaved && action === 'like' && channelRef.current) {
+      void channelRef.current.send({
+        type: 'broadcast',
+        event: 'friend_liked_dish',
+        payload: {
+          participantId: myParticipant.id,
+          user: myParticipant.nickname,
+          dish: currentDish.name_th,
+          action: 'like',
+        },
+      }).catch((error: unknown) => {
+        console.warn('Unable to send friend-like notice:', error);
+      });
+    }
 
     if (participants.length <= 1 && (action === 'like' || action === 'super_like')) {
       const updatedRoom = {
@@ -342,33 +404,54 @@ export default function MatchScreen() {
     if (nextIndex < deckMenus.length) {
       setCurrentMenuIndex(nextIndex);
     } else {
-      const fallbackDish = deckMenus[0];
-      const updatedRoom = {
-        ...room,
-        status: 'matched' as const,
-        matched_menu_id: fallbackDish.id,
-      };
-      setRoom(updatedRoom);
-      setMatchedMenu(fallbackDish);
+      setCurrentMenuIndex(nextIndex);
+      setHasFinishedSwiping(true);
+      try {
+        const outcome = await resolveRoomRound(room.id, deckMenus.length);
+        setRoom({ ...room, status: outcome.status, matched_menu_id: outcome.matched_menu_id });
+        if (outcome.status === 'matched' && outcome.matched_menu_id) setMatchedMenu(await getMatchedMenu(outcome.matched_menu_id));
+      } catch (error) { console.warn('Unable to resolve group swipes yet:', error); }
     }
   };
 
   const handleExitRoom = () => {
     setRoom(null);
+    myParticipantRef.current = null;
     setMyParticipant(null);
     setParticipants([]);
+    setFriendLikeNotices([]);
     setDeckMenus([]);
     setCurrentMenuIndex(0);
     setMatchedMenu(null);
+    setHasFinishedSwiping(false);
   };
 
   const handleReroll = () => {
     if (!room) return;
     setMatchedMenu(null);
+    setHasFinishedSwiping(false);
     const updated = { ...room, status: 'swiping' as const, matched_menu_id: null };
     setRoom(updated);
     loadDeckMenus(room.id, room.deck_id);
   };
+
+  useEffect(() => {
+    if (!room || room.status !== 'swiping' || !hasFinishedSwiping || deckMenus.length === 0) return;
+    const channel = supabase.channel(`resolve_swipes_${room.id}`);
+    channel.on('postgres_changes', { event: '*', schema: 'public', table: 'swipes', filter: `room_id=eq.${room.id}` }, async () => {
+      try {
+        const outcome = await resolveRoomRound(room.id, deckMenus.length);
+        if (outcome.status === 'swiping') return;
+        setRoom(current => current?.id === room.id ? { ...current, status: outcome.status, matched_menu_id: outcome.matched_menu_id } : current);
+        if (outcome.status === 'matched' && outcome.matched_menu_id) setMatchedMenu(await getMatchedMenu(outcome.matched_menu_id));
+      } catch (error) { console.warn('Unable to refresh round result:', error); }
+    }).subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [room?.id, room?.status, hasFinishedSwiping, deckMenus.length]);
+
+  if (room && room.status === 'finished') {
+    return <View style={styles.fullscreen}><View style={styles.emptyDeck}><Text style={styles.emptyDeckTitle}>ยังไม่มีเมนูที่กลุ่มชอบร่วมกัน</Text><Text style={styles.emptyDeckSubtitle}>ลองเริ่มรอบใหม่ หรือเปลี่ยนสำรับอาหาร</Text><TouchableOpacity style={styles.finishButton} onPress={handleReroll}><Text style={styles.finishButtonText}>เริ่มรอบใหม่</Text></TouchableOpacity><TouchableOpacity onPress={handleExitRoom}><Text style={styles.finishExit}>ออกจากห้อง</Text></TouchableOpacity></View></View>;
+  }
 
   // -------------------------------------------------------------
   // VIEW: MATCHED CELEBRATION
@@ -376,7 +459,7 @@ export default function MatchScreen() {
   if (room && room.status === 'matched' && matchedMenu) {
     return (
       <View style={styles.fullscreen}>
-        <LiveInteractionOverlay currentHype={currentHype} floatingEmojis={floatingEmojis} />
+        <LiveInteractionOverlay currentHype={currentHype} currentFriendLike={currentFriendLike} floatingEmojis={floatingEmojis} />
         <MatchCelebration
           menu={matchedMenu}
           roomId={room.id}
@@ -396,7 +479,7 @@ export default function MatchScreen() {
 
     return (
       <View style={styles.fullscreen}>
-        <LiveInteractionOverlay currentHype={currentHype} floatingEmojis={floatingEmojis} />
+        <LiveInteractionOverlay currentHype={currentHype} currentFriendLike={currentFriendLike} floatingEmojis={floatingEmojis} />
 
         {/* Header Bar */}
         <View style={styles.swipingHeader}>
@@ -404,7 +487,7 @@ export default function MatchScreen() {
             <Text style={styles.roomTagText}>ห้อง {room.room_code}</Text>
           </TouchableOpacity>
           <Text style={styles.deckCounter}>
-            {currentMenuIndex + 1} จาก {deckMenus.length || 1}
+            {hasFinishedSwiping ? 'รอเพื่อน…' : `${currentMenuIndex + 1} จาก ${deckMenus.length || 1}`}
           </Text>
           <TouchableOpacity style={styles.exitBtn} onPress={handleExitRoom} activeOpacity={0.7}>
             <Text style={styles.exitBtnText}>ออก</Text>
@@ -413,8 +496,14 @@ export default function MatchScreen() {
 
         {/* Card Arena */}
         <View style={styles.cardArea}>
+          {!loading && currentMenu ? (
+            <>
+              <View style={[styles.cardStackBack, { pointerEvents: 'none' }]} />
+              <View style={[styles.cardStackMiddle, { pointerEvents: 'none' }]} />
+            </>
+          ) : null}
           {loading ? (
-            <ActivityIndicator size="large" color="#FF6B35" />
+            <ActivityIndicator size="large" color="#E96A35" />
           ) : currentMenu ? (
             <SwipeCard
               key={currentMenu.id}
@@ -422,6 +511,8 @@ export default function MatchScreen() {
               onSwipe={handleSwipe}
               onOpenNutrition={(m) => setInspectMenu(m)}
             />
+          ) : hasFinishedSwiping ? (
+            <View style={styles.emptyDeck}><ActivityIndicator color="#E96A35" /><Text style={styles.emptyDeckTitle}>โหวตครบแล้ว</Text><Text style={styles.emptyDeckSubtitle}>กำลังรอเพื่อนในกลุ่มปัดให้ครบ…</Text></View>
           ) : (
             <View style={styles.emptyDeck}>
               <Text style={styles.emptyDeckTitle}>ประมวลผลเมนูเรียบร้อย</Text>
@@ -430,7 +521,7 @@ export default function MatchScreen() {
         </View>
 
         {/* Actions Bar */}
-        <View style={styles.actionsBar}>
+        {!hasFinishedSwiping && <View style={styles.actionsBar}>
           <TouchableOpacity
             style={[styles.actionButton, styles.passButton]}
             onPress={() => handleSwipe('pass')}
@@ -466,7 +557,7 @@ export default function MatchScreen() {
             <Text style={styles.actionIconCraving}>★</Text>
             <Text style={styles.actionLabelCraving}>อยากกิน (+2)</Text>
           </TouchableOpacity>
-        </View>
+        </View>}
 
         {/* Live Reaction Bar */}
         <View style={styles.reactionBar}>
@@ -615,14 +706,14 @@ export default function MatchScreen() {
               activeOpacity={0.8}
             >
               {loading ? (
-                <ActivityIndicator color="#FFFFFF" />
+                <ActivityIndicator color="#FFFEFC" />
               ) : (
                 <Text style={styles.primaryActionButtonText}>เริ่มโหวตอาหาร</Text>
               )}
             </TouchableOpacity>
           ) : (
             <View style={styles.waitingBanner}>
-              <ActivityIndicator size="small" color="#FF6B35" />
+              <ActivityIndicator size="small" color="#E96A35" />
               <Text style={styles.waitingBannerText}>
                 รอ {room.host_nickname} กดเริ่มโหวต...
               </Text>
@@ -648,7 +739,12 @@ export default function MatchScreen() {
     <ScrollView style={styles.scroll} contentContainerStyle={styles.container}>
       {/* Brand Header */}
       <View style={styles.header}>
-        <Text style={styles.brandTitle}>KinRaiDee</Text>
+        <Image
+          source={require('../../assets/images/kinraidee-wordmark.png')}
+          style={styles.brandLogo}
+          resizeMode="contain"
+          accessibilityLabel="KinRaiDee"
+        />
         <Text style={styles.brandSubtitle}>
           เลิกเถียงกันว่ากินอะไร ปัดให้ตรงกัน จบมื้อทันใจ
         </Text>
@@ -683,7 +779,7 @@ export default function MatchScreen() {
         <TextInput
           style={styles.textInput}
           placeholder="ระบุชื่อเล่นของคุณ"
-          placeholderTextColor="#9CA3AF"
+          placeholderTextColor="#9A9085"
           value={nickname}
           onChangeText={setNickname}
         />
@@ -779,7 +875,7 @@ export default function MatchScreen() {
             activeOpacity={0.8}
           >
             {loading ? (
-              <ActivityIndicator color="#FFFFFF" />
+              <ActivityIndicator color="#FFFEFC" />
             ) : (
               <Text style={styles.primaryActionButtonText}>สร้างห้องโหวต</Text>
             )}
@@ -806,7 +902,7 @@ export default function MatchScreen() {
             <TextInput
               style={[styles.textInput, styles.joinInputBox]}
               placeholder="รหัสห้อง เช่น KIN123"
-              placeholderTextColor="#9CA3AF"
+              placeholderTextColor="#9A9085"
               maxLength={6}
               autoCapitalize="characters"
               value={inputRoomCode}
@@ -819,7 +915,7 @@ export default function MatchScreen() {
               activeOpacity={0.8}
             >
               {loading ? (
-                <ActivityIndicator color="#FFFFFF" />
+                <ActivityIndicator color="#FFFEFC" />
               ) : (
                 <Text style={styles.joinActionButtonText}>เข้าร่วม</Text>
               )}
@@ -851,40 +947,53 @@ export default function MatchScreen() {
 const styles = StyleSheet.create({
   fullscreen: {
     flex: 1,
-    backgroundColor: '#FAFAF8',
+    width: '100%',
+    maxWidth: Platform.OS === 'web' ? 680 : 480,
+    alignSelf: 'center',
+    backgroundColor: '#FFF9F2',
   },
   scroll: {
     flex: 1,
-    backgroundColor: '#FAFAF8',
+    width: '100%',
+    maxWidth: Platform.OS === 'web' ? 680 : 480,
+    alignSelf: 'center',
+    backgroundColor: '#FFF9F2',
   },
   container: {
-    padding: 18,
-    paddingBottom: 40,
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 44,
     backgroundColor: 'transparent',
   },
   header: {
     alignItems: 'center',
-    marginVertical: 14,
-    backgroundColor: 'transparent',
+    marginTop: 10,
+    marginBottom: 22,
+    paddingVertical: 22,
+    borderRadius: 24,
+    backgroundColor: '#FFF0E5',
+    borderWidth: 1,
+    borderColor: '#F1C9B3',
   },
-  brandTitle: {
-    fontSize: 26,
-    fontWeight: '800',
-    color: '#FF6B35',
-    letterSpacing: -0.5,
+  brandLogo: {
+    width: '90%',
+    maxWidth: 330,
+    height: 96,
   },
   brandSubtitle: {
     fontSize: 14,
-    color: '#6B7280',
-    marginTop: 4,
+    color: '#655D54',
+    marginTop: 7,
     textAlign: 'center',
+    paddingHorizontal: 16,
+    lineHeight: 21,
   },
   tabSelector: {
     flexDirection: 'row',
-    backgroundColor: '#EEEEEF',
-    borderRadius: 12,
-    padding: 4,
-    marginBottom: 16,
+    backgroundColor: '#F0E8DF',
+    borderRadius: 16,
+    padding: 5,
+    marginBottom: 18,
   },
   tabSegment: {
     flex: 1,
@@ -893,26 +1002,28 @@ const styles = StyleSheet.create({
     borderRadius: 9,
   },
   tabSegmentActive: {
-    backgroundColor: '#FFFFFF',
-    elevation: 2,
+    backgroundColor: '#FFFEFC',
+    elevation: 3,
+    ...platformShadow('#6E4934', 0, 2, 0.1, 5),
   },
   tabSegmentText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#6B7280',
+    color: '#82796F',
   },
   tabSegmentTextActive: {
-    color: '#111827',
+    color: '#29251F',
     fontWeight: '700',
   },
   card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 16,
+    backgroundColor: '#FFFEFC',
+    borderRadius: 22,
+    padding: 19,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: '#E8E5E1',
-    elevation: 1,
+    borderColor: '#EDE2D7',
+    elevation: 2,
+    ...platformShadow('#654932', 0, 4, 0.055, 12),
   },
   cardHeaderRow: {
     flexDirection: 'row',
@@ -924,19 +1035,19 @@ const styles = StyleSheet.create({
   cardTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#111827',
+    color: '#29251F',
   },
   cardDesc: {
     fontSize: 13,
-    color: '#6B7280',
+    color: '#82796F',
     marginTop: 2,
     marginBottom: 12,
   },
   cardCountBadge: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#FF6B35',
-    backgroundColor: '#FFF2EB',
+    color: '#E96A35',
+    backgroundColor: '#FFF0E5',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
@@ -944,19 +1055,19 @@ const styles = StyleSheet.create({
   subLabel: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#374151',
+    color: '#49433C',
     marginTop: 14,
     marginBottom: 8,
   },
   textInput: {
-    backgroundColor: '#FAFAF8',
+    backgroundColor: '#FFF9F2',
     borderWidth: 1,
-    borderColor: '#D1D5DB',
-    borderRadius: 10,
+    borderColor: '#E5D9CD',
+    borderRadius: 13,
     paddingHorizontal: 14,
-    paddingVertical: 11,
+    paddingVertical: 13,
     fontSize: 15,
-    color: '#111827',
+    color: '#29251F',
   },
   avatarList: {
     flexDirection: 'row',
@@ -968,15 +1079,15 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: '#F5EEE6',
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#EDE2D7',
   },
   avatarButtonSelected: {
-    backgroundColor: '#FFF2EB',
-    borderColor: '#FF6B35',
+    backgroundColor: '#FFF0E5',
+    borderColor: '#E96A35',
     borderWidth: 2,
   },
   avatarText: {
@@ -992,45 +1103,47 @@ const styles = StyleSheet.create({
     paddingHorizontal: 13,
     paddingVertical: 8,
     borderRadius: 20,
-    backgroundColor: '#F4F4F6',
+    backgroundColor: '#F5EEE6',
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#EDE2D7',
   },
   dietaryChipSelected: {
-    backgroundColor: '#FFF2EB',
-    borderColor: '#FF6B35',
+    backgroundColor: '#FFF0E5',
+    borderColor: '#E96A35',
   },
   dietaryChipText: {
     fontSize: 13,
-    color: '#4B5563',
+    color: '#5D554C',
     fontWeight: '500',
   },
   dietaryChipTextSelected: {
-    color: '#FF6B35',
+    color: '#E96A35',
     fontWeight: '700',
   },
   primaryActionButton: {
-    backgroundColor: '#FF6B35',
-    paddingVertical: 14,
-    borderRadius: 12,
+    backgroundColor: '#E96A35',
+    paddingVertical: 16,
+    borderRadius: 15,
     alignItems: 'center',
+    ...platformShadow('#D35F30', 0, 5, 0.22, 10),
+    elevation: 4,
   },
   primaryActionButtonText: {
-    color: '#FFFFFF',
+    color: '#FFFEFC',
     fontSize: 16,
     fontWeight: '700',
   },
   soloActionButton: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#FFFEFC',
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#EDE2D7',
     paddingVertical: 12,
     borderRadius: 12,
     alignItems: 'center',
     marginTop: 10,
   },
   soloActionButtonText: {
-    color: '#4B5563',
+    color: '#5D554C',
     fontSize: 14,
     fontWeight: '600',
   },
@@ -1046,19 +1159,19 @@ const styles = StyleSheet.create({
     letterSpacing: 2,
   },
   joinActionButton: {
-    backgroundColor: '#0D9488',
+    backgroundColor: '#268F83',
     paddingHorizontal: 20,
     borderRadius: 10,
     justifyContent: 'center',
     alignItems: 'center',
   },
   joinActionButtonText: {
-    color: '#FFFFFF',
+    color: '#FFFEFC',
     fontSize: 15,
     fontWeight: '700',
   },
   guideCard: {
-    backgroundColor: '#F3F4F6',
+    backgroundColor: '#F5EEE6',
     borderRadius: 14,
     padding: 14,
     marginBottom: 20,
@@ -1066,7 +1179,7 @@ const styles = StyleSheet.create({
   guideTitle: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#4B5563',
+    color: '#5D554C',
     marginBottom: 6,
   },
   guideItem: {
@@ -1077,22 +1190,23 @@ const styles = StyleSheet.create({
   },
   guideBullet: {
     fontSize: 14,
-    color: '#9CA3AF',
+    color: '#9A9085',
     marginRight: 6,
   },
   guideText: {
     fontSize: 13,
-    color: '#4B5563',
+    color: '#5D554C',
   },
 
   // HERO ROOM CARD IN LOBBY
   heroRoomCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 20,
+    backgroundColor: '#FFFEFC',
+    borderRadius: 24,
+    padding: 22,
     borderWidth: 1,
-    borderColor: '#FFD4C2',
-    elevation: 3,
+    borderColor: '#F1C9B3',
+    elevation: 4,
+    ...platformShadow('#B74E26', 0, 7, 0.09, 15),
     marginBottom: 16,
   },
   heroTopRow: {
@@ -1103,7 +1217,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   roleBadge: {
-    backgroundColor: '#FFF2EB',
+    backgroundColor: '#FFF0E5',
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 6,
@@ -1111,7 +1225,7 @@ const styles = StyleSheet.create({
   roleBadgeText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#FF6B35',
+    color: '#E96A35',
   },
   statusDotRow: {
     flexDirection: 'row',
@@ -1123,32 +1237,32 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: '#10B981',
+    backgroundColor: '#268F83',
   },
   statusDotText: {
     fontSize: 12,
-    color: '#10B981',
+    color: '#268F83',
     fontWeight: '600',
   },
   heroPrompt: {
     fontSize: 13,
-    color: '#6B7280',
+    color: '#82796F',
     textAlign: 'center',
   },
   roomCodeBox: {
     marginVertical: 10,
     alignItems: 'center',
-    backgroundColor: '#FAFAF8',
-    paddingVertical: 12,
-    borderRadius: 14,
+    backgroundColor: '#FFF7EF',
+    paddingVertical: 16,
+    borderRadius: 17,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#EDE2D7',
   },
   roomCodeDisplay: {
     fontSize: 38,
     fontWeight: '900',
     letterSpacing: 4,
-    color: '#111827',
+    color: '#29251F',
   },
   heroButtonRow: {
     flexDirection: 'row',
@@ -1158,27 +1272,27 @@ const styles = StyleSheet.create({
   },
   copyCodeBtn: {
     flex: 1,
-    backgroundColor: '#FF6B35',
+    backgroundColor: '#E96A35',
     paddingVertical: 12,
     borderRadius: 10,
     alignItems: 'center',
   },
   copyCodeBtnText: {
-    color: '#FFFFFF',
+    color: '#FFFEFC',
     fontSize: 14,
     fontWeight: '700',
   },
   shareCodeBtn: {
     flex: 1,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: '#F5EEE6',
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#EDE2D7',
     paddingVertical: 12,
     borderRadius: 10,
     alignItems: 'center',
   },
   shareCodeBtnText: {
-    color: '#374151',
+    color: '#49433C',
     fontSize: 14,
     fontWeight: '600',
   },
@@ -1192,14 +1306,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#F3F4F6',
+    borderBottomColor: '#F5EEE6',
     backgroundColor: 'transparent',
   },
   memberAvatarBox: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: '#F5EEE6',
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
@@ -1214,11 +1328,11 @@ const styles = StyleSheet.create({
   memberName: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#111827',
+    color: '#29251F',
   },
   memberDietary: {
     fontSize: 12,
-    color: '#6B7280',
+    color: '#82796F',
     marginTop: 2,
   },
   tagRow: {
@@ -1229,7 +1343,7 @@ const styles = StyleSheet.create({
   },
   emptyTagNotice: {
     fontSize: 13,
-    color: '#10B981',
+    color: '#268F83',
     fontWeight: '500',
   },
   activeTagPill: {
@@ -1240,7 +1354,7 @@ const styles = StyleSheet.create({
   },
   activeTagPillText: {
     fontSize: 12,
-    color: '#B91C1C',
+    color: '#A34339',
     fontWeight: '600',
   },
   bottomActionArea: {
@@ -1251,16 +1365,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#FFF2EB',
+    backgroundColor: '#FFF0E5',
     padding: 14,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#FFD4C2',
+    borderColor: '#F1C9B3',
     gap: 10,
   },
   waitingBannerText: {
     fontSize: 14,
-    color: '#FF6B35',
+    color: '#E96A35',
     fontWeight: '600',
   },
   leaveRoomButton: {
@@ -1269,7 +1383,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   leaveRoomButtonText: {
-    color: '#9CA3AF',
+    color: '#9A9085',
     fontSize: 14,
     fontWeight: '600',
   },
@@ -1285,32 +1399,32 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   roomTag: {
-    backgroundColor: '#FFF2EB',
+    backgroundColor: '#FFF0E5',
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#FFD4C2',
+    borderColor: '#F1C9B3',
   },
   roomTagText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#FF6B35',
+    color: '#E96A35',
   },
   deckCounter: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#6B7280',
+    color: '#82796F',
   },
   exitBtn: {
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: 8,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: '#F5EEE6',
   },
   exitBtnText: {
     fontSize: 13,
-    color: '#4B5563',
+    color: '#5D554C',
     fontWeight: '600',
   },
   cardArea: {
@@ -1318,7 +1432,29 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: 'transparent',
-    minHeight: 480,
+    minHeight: MATCH_CARD_HEIGHT + 8,
+  },
+  cardStackBack: {
+    position: 'absolute',
+    width: SCREEN_WIDTH - 58,
+    maxWidth: 396,
+    height: MATCH_CARD_HEIGHT - 30,
+    borderRadius: 26,
+    backgroundColor: '#F1E5D8',
+    borderWidth: 1,
+    borderColor: '#E9D8C8',
+    transform: [{ rotate: '4deg' }, { translateY: 12 }],
+  },
+  cardStackMiddle: {
+    position: 'absolute',
+    width: SCREEN_WIDTH - 48,
+    maxWidth: 406,
+    height: MATCH_CARD_HEIGHT - 18,
+    borderRadius: 25,
+    backgroundColor: '#F8F0E8',
+    borderWidth: 1,
+    borderColor: '#E9D8C8',
+    transform: [{ rotate: '-2deg' }, { translateY: 6 }],
   },
   emptyDeck: {
     alignItems: 'center',
@@ -1326,9 +1462,13 @@ const styles = StyleSheet.create({
   },
   emptyDeckTitle: {
     fontSize: 16,
-    color: '#6B7280',
+    color: '#82796F',
     fontWeight: '600',
   },
+  emptyDeckSubtitle: { fontSize: 14, color: '#82796F', marginTop: 8, textAlign: 'center' },
+  finishButton: { backgroundColor: '#E96A35', paddingHorizontal: 22, paddingVertical: 13, borderRadius: 14, marginTop: 20 },
+  finishButtonText: { color: '#FFFEFC', fontWeight: '800' },
+  finishExit: { color: '#82796F', padding: 16, fontWeight: '600' },
   actionsBar: {
     flexDirection: 'row',
     justifyContent: 'center',
@@ -1338,58 +1478,59 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   actionButton: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
+    width: ACTION_BUTTON_SIZE,
+    height: ACTION_BUTTON_SIZE,
+    borderRadius: ACTION_BUTTON_SIZE / 2,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#FFFEFC',
     borderWidth: 1,
-    elevation: 2,
+    elevation: 3,
+    ...platformShadow('#29251F', 0, 4, 0.08, 8),
   },
   passButton: {
     borderColor: '#FCA5A5',
   },
   infoButton: {
-    borderColor: '#E5E7EB',
+    borderColor: '#EDE2D7',
   },
   likeButton: {
     borderColor: '#99F6E4',
   },
   cravingButton: {
-    borderColor: '#FFD4C2',
-    backgroundColor: '#FFF2EB',
+    borderColor: '#F1C9B3',
+    backgroundColor: '#FFF0E5',
   },
   actionIconPass: {
     fontSize: 20,
-    color: '#DC2626',
+    color: '#C95145',
     fontWeight: '700',
   },
   actionIconInfo: {
     fontSize: 18,
-    color: '#6B7280',
+    color: '#82796F',
     fontWeight: '700',
   },
   actionIconLike: {
     fontSize: 22,
-    color: '#0D9488',
+    color: '#268F83',
     fontWeight: '700',
   },
   actionIconCraving: {
     fontSize: 22,
-    color: '#FF6B35',
+    color: '#E96A35',
     fontWeight: '700',
   },
   actionLabel: {
     fontSize: 10,
     fontWeight: '600',
-    color: '#6B7280',
+    color: '#82796F',
     marginTop: 2,
   },
   actionLabelCraving: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#FF6B35',
+    color: '#E96A35',
     marginTop: 2,
   },
   reactionBar: {
@@ -1402,7 +1543,7 @@ const styles = StyleSheet.create({
   },
   reactionLabel: {
     fontSize: 12,
-    color: '#9CA3AF',
+    color: '#9A9085',
     fontWeight: '500',
   },
   reactionRow: {
@@ -1413,9 +1554,9 @@ const styles = StyleSheet.create({
   reactionChip: {
     padding: 6,
     borderRadius: 10,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#FFFEFC',
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#EDE2D7',
   },
   reactionEmoji: {
     fontSize: 18,

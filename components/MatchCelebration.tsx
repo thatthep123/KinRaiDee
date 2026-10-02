@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, TouchableOpacity, Image, ScrollView, Alert } from 'react-native';
+import { StyleSheet, TouchableOpacity, Image, ScrollView, Alert, Linking, ActivityIndicator } from 'react-native';
+import { platformShadow } from '@/lib/platformShadow';
 import { Text, View } from '@/components/Themed';
 import { Menu } from '@/lib/types';
+import * as Location from 'expo-location';
 import { logDailyMeal, rerollRoom, getSessionUser } from '@/lib/api';
 import { supabase } from '@/lib/supabase';
 import { feedback } from '@/lib/feedback';
@@ -39,6 +41,7 @@ export default function MatchCelebration({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [currentUser, setCurrentUser] = useState<any>(null);
+  const [isSearchingNearby, setIsSearchingNearby] = useState(false);
 
   useEffect(() => {
     getSessionUser().then((u) => {
@@ -128,6 +131,43 @@ export default function MatchCelebration({
     }
   };
 
+  const openMapsSearch = async (location?: Location.LocationObject) => {
+    const dishSearch = `${menu.name_th} ร้านอาหาร`;
+    const query = location
+      ? `${dishSearch} ใกล้ ${location.coords.latitude},${location.coords.longitude}`
+      : `${dishSearch} ใกล้ฉัน`;
+    const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+    await Linking.openURL(mapsUrl);
+  };
+
+  const handleFindNearbyRestaurants = async () => {
+    if (isSearchingNearby) return;
+
+    setIsSearchingNearby(true);
+    feedback.light();
+    try {
+      const permission = await Location.requestForegroundPermissionsAsync();
+      if (permission.status !== 'granted') {
+        await openMapsSearch();
+        return;
+      }
+
+      const location = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+      await openMapsSearch(location);
+    } catch (error) {
+      try {
+        // Keep the search useful if location services are unavailable or fail.
+        await openMapsSearch();
+      } catch {
+        Alert.alert('เปิด Google Maps ไม่สำเร็จ', 'กรุณาลองเปิด Google Maps แล้วค้นหาชื่อเมนูนี้ใกล้ฉัน');
+      }
+    } finally {
+      setIsSearchingNearby(false);
+    }
+  };
+
   return (
     <ScrollView style={styles.scroll} contentContainerStyle={styles.container}>
       {/* Celebration Header */}
@@ -169,6 +209,28 @@ export default function MatchCelebration({
           </View>
         </View>
       </View>
+
+      <TouchableOpacity
+        style={[styles.mapsButton, isSearchingNearby && styles.mapsButtonDisabled]}
+        onPress={handleFindNearbyRestaurants}
+        disabled={isSearchingNearby}
+        activeOpacity={0.82}
+        accessibilityRole="button"
+        accessibilityLabel={`ค้นหาร้านอาหารเมนู${menu.name_th}ใกล้ฉันใน Google Maps`}
+      >
+        {isSearchingNearby ? (
+          <ActivityIndicator color="#FFFEFC" />
+        ) : (
+          <Text style={styles.mapsButtonIcon}>⌖</Text>
+        )}
+        <View style={styles.mapsButtonCopy}>
+          <Text style={styles.mapsButtonTitle}>
+            {isSearchingNearby ? 'กำลังเปิดแผนที่…' : 'หาร้านเมนูนี้ใกล้ฉัน'}
+          </Text>
+          <Text style={styles.mapsButtonSubtitle}>ค้นหาต่อใน Google Maps · ใช้ตำแหน่งชั่วคราว</Text>
+        </View>
+        <Text style={styles.mapsButtonArrow}>↗</Text>
+      </TouchableOpacity>
 
       {/* Smart Portion & Zero Waste Pledge Section */}
       <View style={styles.sustainabilitySection}>
@@ -293,7 +355,7 @@ export default function MatchCelebration({
 const styles = StyleSheet.create({
   scroll: {
     flex: 1,
-    backgroundColor: '#FAFAF8',
+    backgroundColor: '#FFF9F2',
   },
   container: {
     padding: 20,
@@ -301,62 +363,106 @@ const styles = StyleSheet.create({
   },
   celebrationHeader: {
     alignItems: 'center',
-    marginVertical: 14,
+    marginTop: 18,
+    marginBottom: 22,
     backgroundColor: 'transparent',
   },
   tagBadge: {
-    backgroundColor: '#FFF2EB',
+    backgroundColor: '#FFF0E5',
     paddingHorizontal: 12,
     paddingVertical: 4,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: '#FFD4C2',
+    borderColor: '#F1C9B3',
     marginBottom: 8,
   },
   tagBadgeText: {
     fontSize: 11,
     fontWeight: '800',
-    color: '#FF6B35',
+    color: '#E96A35',
     letterSpacing: 1.5,
   },
   celebrationTitle: {
     fontSize: 26,
     fontWeight: '800',
-    color: '#1A1C24',
+    color: '#29251F',
     letterSpacing: -0.5,
   },
   celebrationSubtitle: {
     fontSize: 14,
-    color: '#717684',
+    color: '#82796F',
     textAlign: 'center',
     marginTop: 4,
   },
   dishCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
+    backgroundColor: '#FFFEFC',
+    borderRadius: 24,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: '#E8E5E1',
+    borderColor: '#EDE2D7',
     marginBottom: 16,
-    elevation: 2,
+    elevation: 4,
+    ...platformShadow('#382718', 0, 8, 0.1, 16),
   },
   dishImage: {
     width: '100%',
     height: 220,
-    backgroundColor: '#F3F3F5',
+    backgroundColor: '#F5EEE6',
   },
   dishInfo: {
-    padding: 16,
-    backgroundColor: '#FFFFFF',
+    padding: 19,
+    backgroundColor: '#FFFEFC',
+  },
+  mapsButton: {
+    minHeight: 68,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 17,
+    paddingVertical: 12,
+    borderRadius: 16,
+    marginBottom: 16,
+    backgroundColor: '#E96A35',
+    elevation: 3,
+    ...platformShadow('#8A3E1F', 0, 5, 0.16, 10),
+  },
+  mapsButtonDisabled: {
+    opacity: 0.75,
+  },
+  mapsButtonIcon: {
+    width: 38,
+    color: '#FFFEFC',
+    fontSize: 30,
+    textAlign: 'center',
+    marginRight: 10,
+  },
+  mapsButtonCopy: {
+    flex: 1,
+    backgroundColor: 'transparent',
+  },
+  mapsButtonTitle: {
+    color: '#FFFEFC',
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  mapsButtonSubtitle: {
+    color: '#FFF0E5',
+    fontSize: 11,
+    marginTop: 3,
+  },
+  mapsButtonArrow: {
+    color: '#FFFEFC',
+    fontSize: 22,
+    fontWeight: '700',
+    marginLeft: 10,
   },
   dishNameTh: {
     fontSize: 21,
     fontWeight: '700',
-    color: '#1A1C24',
+    color: '#29251F',
   },
   dishNameEn: {
     fontSize: 13,
-    color: '#717684',
+    color: '#82796F',
     marginTop: 2,
   },
   nutritionRow: {
@@ -366,13 +472,13 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   calBadge: {
-    backgroundColor: '#FFF2EB',
+    backgroundColor: '#FFF0E5',
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 6,
   },
   calBadgeText: {
-    color: '#FF6B35',
+    color: '#E96A35',
     fontWeight: '700',
     fontSize: 13,
   },
@@ -383,7 +489,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   proteinBadgeText: {
-    color: '#0F766E',
+    color: '#22796F',
     fontWeight: '700',
     fontSize: 13,
   },
@@ -434,7 +540,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 10,
     borderRadius: 10,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#FFFEFC',
     borderWidth: 1,
     borderColor: '#BBF7D0',
     alignItems: 'center',
@@ -447,7 +553,7 @@ const styles = StyleSheet.create({
   portionBtnText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#374151',
+    color: '#49433C',
     textAlign: 'center',
   },
   portionBtnTextSelected: {
@@ -457,7 +563,7 @@ const styles = StyleSheet.create({
   zeroWastePledgeBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#FFFEFC',
     padding: 12,
     borderRadius: 12,
     borderWidth: 1.5,
@@ -472,18 +578,18 @@ const styles = StyleSheet.create({
     height: 24,
     borderRadius: 6,
     borderWidth: 2,
-    borderColor: '#9CA3AF',
+    borderColor: '#9A9085',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 10,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#FFFEFC',
   },
   checkboxActive: {
     backgroundColor: '#16A34A',
     borderColor: '#16A34A',
   },
   checkboxCheck: {
-    color: '#FFFFFF',
+    color: '#FFFEFC',
     fontSize: 14,
     fontWeight: '800',
   },
@@ -503,17 +609,17 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   toppingSection: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#FFFEFC',
     borderRadius: 16,
     padding: 16,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: '#E8E5E1',
+    borderColor: '#EDE2D7',
   },
   sectionTitle: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#1A1C24',
+    color: '#29251F',
     marginBottom: 10,
   },
   toppingChips: {
@@ -528,23 +634,23 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: '#F7F6F4',
     borderWidth: 1,
-    borderColor: '#E8E5E1',
+    borderColor: '#EDE2D7',
   },
   toppingChipSelected: {
-    backgroundColor: '#FFF2EB',
-    borderColor: '#FF6B35',
+    backgroundColor: '#FFF0E5',
+    borderColor: '#E96A35',
   },
   toppingChipText: {
     fontSize: 13,
-    color: '#374151',
+    color: '#49433C',
     fontWeight: '500',
   },
   toppingChipTextSelected: {
-    color: '#FF6B35',
+    color: '#E96A35',
     fontWeight: '700',
   },
   logButton: {
-    backgroundColor: '#0F766E',
+    backgroundColor: '#22796F',
     paddingVertical: 15,
     borderRadius: 12,
     alignItems: 'center',
@@ -554,7 +660,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#94A3B8',
   },
   logButtonText: {
-    color: '#FFFFFF',
+    color: '#FFFEFC',
     fontSize: 16,
     fontWeight: '700',
   },
@@ -565,29 +671,29 @@ const styles = StyleSheet.create({
   },
   rerollButton: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#FFFEFC',
     borderWidth: 1,
-    borderColor: '#FF6B35',
+    borderColor: '#E96A35',
     paddingVertical: 13,
     borderRadius: 12,
     alignItems: 'center',
   },
   rerollButtonText: {
-    color: '#FF6B35',
+    color: '#E96A35',
     fontSize: 14,
     fontWeight: '600',
   },
   exitButton: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#FFFEFC',
     borderWidth: 1,
-    borderColor: '#E8E5E1',
+    borderColor: '#EDE2D7',
     paddingVertical: 13,
     borderRadius: 12,
     alignItems: 'center',
   },
   exitButtonText: {
-    color: '#4B5563',
+    color: '#5D554C',
     fontSize: 14,
     fontWeight: '600',
   },

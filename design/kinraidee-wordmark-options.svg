@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="900" viewBox="0 0 1400 900" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">KinRaiDee custom wordmark options</title>
+  <desc id="desc">Three transparent-background wordmark concepts for KinRaiDee. Every letter is drawn as vector paths, with rounded premium forms and subtle plate and swipe details.</desc>
+  <defs>
+    <g id="kinraidee-letters" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+      <!-- K -->
+      <path d="M15 13V117M18 64L80 14M27 63L84 116"/>
+      <!-- i -->
+      <path d="M115 57V116"/>
+      <!-- n -->
+      <path d="M151 116V59C151 50 157 47 168 47H184C207 47 214 63 214 84V116"/>
+      <!-- R -->
+      <path d="M248 116V13H285C333 13 333 64 285 64H248M284 64L332 116"/>
+      <!-- a -->
+      <path d="M428 72C419 40 374 39 363 73C351 112 417 132 428 89M428 49V116"/>
+      <!-- i -->
+      <path d="M460 57V116"/>
+      <!-- D -->
+      <path d="M503 13V116H536C609 116 609 13 536 13H503"/>
+      <!-- e -->
+      <path d="M690 78H626C624 43 683 37 690 66C699 102 648 124 626 96"/>
+      <!-- e -->
+      <path d="M790 78H726C724 43 783 37 790 66C799 102 748 124 726 96"/>
+    </g>
+    <g id="food-details">
+      <!-- Small plate-like i dots -->
+      <circle cx="115" cy="31" r="7" fill="#FFF8EF" stroke="#E96A35" stroke-width="4"/>
+      <circle cx="460" cy="31" r="7" fill="#FFF8EF" stroke="#E96A35" stroke-width="4"/>
+      <!-- Hidden plate rims in R and D -->
+      <path d="M265 43C276 35 292 37 298 47" stroke="#E96A35" stroke-width="4" stroke-linecap="round"/>
+      <path d="M525 36C557 37 571 52 571 66" stroke="#E96A35" stroke-width="4" stroke-linecap="round"/>
+    </g>
+  </defs>
+
+  <!-- 01: warm, rounded signature -->
+  <g transform="translate(286 95)" color="#352C26" stroke-width="14">
+    <use href="#kinraidee-letters"/>
+    <use href="#food-details"/>
+    <path d="M181 145C266 162 364 161 455 143" stroke="#E96A35" stroke-width="5" stroke-linecap="round"/>
+    <path d="M447 137L461 142L449 150" fill="#E96A35" stroke="none"/>
+  </g>
+  <text x="139" y="167" fill="#352C26" opacity=".55" font-family="Arial,sans-serif" font-size="23" font-weight="600" letter-spacing="3">01</text>
+
+  <!-- 02: forward motion, the R leg becomes the swipe -->
+  <g transform="translate(286 375) skewX(-3)" color="#352C26" stroke-width="12">
+    <use href="#kinraidee-letters"/>
+    <use href="#food-details"/>
+    <path d="M532 111C604 145 696 146 808 112" stroke="#E96A35" stroke-width="8" stroke-linecap="round"/>
+    <path d="M791 100L814 110L795 123" stroke="#E96A35" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="363" cy="74" r="4" fill="#E96A35" stroke="none"/>
+  </g>
+  <text x="139" y="447" fill="#352C26" opacity=".55" font-family="Arial,sans-serif" font-size="23" font-weight="600" letter-spacing="3">02</text>
+
+  <!-- 03: compact bowl baseline and double-rim D -->
+  <g transform="translate(286 655)" color="#352C26" stroke-width="16">
+    <use href="#kinraidee-letters"/>
+    <use href="#food-details"/>
+    <path d="M4 134C24 157 59 169 95 158" stroke="#E96A35" stroke-width="7" stroke-linecap="round"/>
+    <path d="M518 39C547 42 559 54 559 68" stroke="#E96A35" stroke-width="3" stroke-linecap="round"/>
+    <path d="M621 145C669 157 723 157 772 144" stroke="#E96A35" stroke-width="5" stroke-linecap="round"/>
+  </g>
+  <text x="139" y="727" fill="#352C26" opacity=".55" font-family="Arial,sans-serif" font-size="23" font-weight="600" letter-spacing="3">03</text>
+</svg>
