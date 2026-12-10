@@ -1,10 +1,12 @@
+import { showAlert } from '@/lib/alerts';
+import { getMenuName, useLanguage } from '@/lib/language';
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, TouchableOpacity, Image, ScrollView, Alert, Linking, ActivityIndicator } from 'react-native';
+import { StyleSheet, TouchableOpacity, Image, ScrollView, Linking, ActivityIndicator } from 'react-native';
 import { platformShadow } from '@/lib/platformShadow';
 import { Text, View } from '@/components/Themed';
 import { Menu } from '@/lib/types';
 import * as Location from 'expo-location';
-import { logDailyMeal, rerollRoom, getSessionUser } from '@/lib/api';
+import { logDailyMeal, getSessionUser } from '@/lib/api';
 import { supabase } from '@/lib/supabase';
 import { feedback } from '@/lib/feedback';
 import { getEcoTier, estimateAvoidedFoodWaste } from '@/lib/sustainability';
@@ -14,7 +16,7 @@ interface MatchCelebrationProps {
   menu: Menu;
   roomId: string;
   userNickname: string;
-  onReroll: () => void;
+  onReroll: () => Promise<void>;
   onExit: () => void;
   onLoggedSuccess?: () => void;
 }
@@ -34,6 +36,8 @@ export default function MatchCelebration({
   onExit,
   onLoggedSuccess,
 }: MatchCelebrationProps) {
+  const { language } = useLanguage();
+  const dishName = getMenuName(menu, language);
   const [selectedToppings, setSelectedToppings] = useState<string[]>([]);
   const [portionSize, setPortionSize] = useState<'regular' | 'small'>('regular');
   const [isZeroWaste, setIsZeroWaste] = useState<boolean>(true);
@@ -100,12 +104,12 @@ export default function MatchCelebration({
       );
       setIsLogged(true);
       if (onLoggedSuccess) onLoggedSuccess();
-      Alert.alert(
+      showAlert(
         'บันทึกสุขภาพเรียบร้อย 🎉',
-        `บันทึก "${menu.name_th}" (${totalCalories} kcal) ${isZeroWaste ? 'พร้อมสถิติรักษ์โลก 🌿' : ''} ลงในประวัติส่วนตัวของคุณแล้ว`
+        `บันทึก "${dishName}" (${totalCalories} kcal) ${isZeroWaste ? 'พร้อมสถิติรักษ์โลก 🌿' : ''} ลงในประวัติส่วนตัวของคุณแล้ว`
       );
     } catch (err: any) {
-      Alert.alert('ผิดพลาด', err?.message || 'ไม่สามารถบันทึกได้');
+      showAlert('ผิดพลาด', err?.message || 'ไม่สามารถบันทึกได้');
     } finally {
       setIsSubmitting(false);
     }
@@ -124,18 +128,17 @@ export default function MatchCelebration({
   const handleReroll = async () => {
     feedback.medium();
     try {
-      await rerollRoom(roomId);
-      onReroll();
-    } catch (err: any) {
-      Alert.alert('ผิดพลาด', err?.message || 'ไม่สามารถสุ่มใหม่ได้');
+      await onReroll();
+    } catch {
+      // The parent displays the error and keeps the current result available.
     }
   };
 
   const openMapsSearch = async (location?: Location.LocationObject) => {
-    const dishSearch = `${menu.name_th} ร้านอาหาร`;
+    const dishSearch = `${dishName} ${language === 'en' ? 'restaurants' : 'ร้านอาหาร'}`;
     const query = location
-      ? `${dishSearch} ใกล้ ${location.coords.latitude},${location.coords.longitude}`
-      : `${dishSearch} ใกล้ฉัน`;
+      ? `${dishSearch} ${language === 'en' ? 'near' : 'ใกล้'} ${location.coords.latitude},${location.coords.longitude}`
+      : `${dishSearch} ${language === 'en' ? 'near me' : 'ใกล้ฉัน'}`;
     const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
     await Linking.openURL(mapsUrl);
   };
@@ -161,7 +164,7 @@ export default function MatchCelebration({
         // Keep the search useful if location services are unavailable or fail.
         await openMapsSearch();
       } catch {
-        Alert.alert('เปิด Google Maps ไม่สำเร็จ', 'กรุณาลองเปิด Google Maps แล้วค้นหาชื่อเมนูนี้ใกล้ฉัน');
+        showAlert('เปิด Google Maps ไม่สำเร็จ', 'กรุณาลองเปิด Google Maps แล้วค้นหาชื่อเมนูนี้ใกล้ฉัน');
       }
     } finally {
       setIsSearchingNearby(false);
@@ -177,7 +180,7 @@ export default function MatchCelebration({
         </View>
         <Text style={styles.celebrationTitle}>มื้อที่ลงตัวที่สุด!</Text>
         <Text style={styles.celebrationSubtitle}>
-          ทุกคนในห้องโหวตตรงกันเรียบร้อยแล้ว
+          เมนูที่ได้คะแนนสูงสุดในรอบนี้
         </Text>
       </View>
 
@@ -187,8 +190,7 @@ export default function MatchCelebration({
           <Image source={{ uri: menu.image_url }} style={styles.dishImage} resizeMode="cover" />
         )}
         <View style={styles.dishInfo}>
-          <Text style={styles.dishNameTh}>{menu.name_th}</Text>
-          {menu.name_en ? <Text style={styles.dishNameEn}>{menu.name_en}</Text> : null}
+          <Text style={styles.dishNameTh} translate={false}>{dishName}</Text>
 
           {/* Quick Nutritional & Eco Badges */}
           <View style={styles.nutritionRow}>
@@ -216,7 +218,9 @@ export default function MatchCelebration({
         disabled={isSearchingNearby}
         activeOpacity={0.82}
         accessibilityRole="button"
-        accessibilityLabel={`ค้นหาร้านอาหารเมนู${menu.name_th}ใกล้ฉันใน Google Maps`}
+        accessibilityLabel={language === 'en'
+          ? `Find restaurants serving ${dishName} nearby in Google Maps`
+          : `ค้นหาร้านอาหารเมนู${dishName}ใกล้ฉันใน Google Maps`}
       >
         {isSearchingNearby ? (
           <ActivityIndicator color="#FFFEFC" />
@@ -282,7 +286,7 @@ export default function MatchCelebration({
             <Text style={styles.zeroWasteTitle}>🍽️ สัญญาทานหมดเกลี้ยง (Zero Waste Plate)</Text>
             <Text style={styles.zeroWasteDesc}>
               {isZeroWaste
-                ? `มื้อนี้คุณช่วยลดขยะอาหาร ~${savedFoodWasteG}g และลดการเกิดก๊าซเรือนกระจก 🌍`
+                ? `ประมาณขยะอาหารที่ป้องกันได้ ~${savedFoodWasteG}g 🌍`
                 : 'ติ๊กเพื่อตั้งใจทานหมดจานและสะสมสถิติรักษ์โลก'}
             </Text>
           </View>
@@ -341,7 +345,7 @@ export default function MatchCelebration({
         visible={showAuthModal}
         onClose={() => setShowAuthModal(false)}
         title="เข้าสู่ระบบเพื่อบันทึกมื้ออาหาร"
-        subtitle={`สร้างบัญชีหรือเข้าสู่ระบบเพื่อบันทึก ${menu.name_th} (${totalCalories} kcal) เข้าสู่ประวัติสุขภาพส่วนตัวของคุณ`}
+        subtitle={`สร้างบัญชีหรือเข้าสู่ระบบเพื่อบันทึก ${dishName} (${totalCalories} kcal) เข้าสู่ประวัติสุขภาพส่วนตัวของคุณ`}
         onSuccess={async (user) => {
           setShowAuthModal(false);
           setCurrentUser(user);

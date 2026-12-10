@@ -1,19 +1,19 @@
+import { showAlert } from '@/lib/alerts';
+import { getCurrentLanguage, getMenuName, useLanguage, translateText } from '@/lib/language';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  TextInput,
   Image,
   ActivityIndicator,
-  Alert,
   Share,
   Animated,
   Dimensions,
   Platform,
 } from 'react-native';
 import { platformShadow } from '@/lib/platformShadow';
-import { Text, View } from '@/components/Themed';
+import { Text, TextInput, View } from '@/components/Themed';
 import { supabase } from '@/lib/supabase';
 import {
   Menu,
@@ -33,6 +33,7 @@ import {
   getMatchedMenu,
   getPublicDecks,
   resolveRoomRound,
+  rerollRoom,
 } from '@/lib/api';
 import { feedback } from '@/lib/feedback';
 import SwipeCard from '@/components/SwipeCard';
@@ -47,9 +48,10 @@ const ACTION_BUTTON_SIZE = Math.min(68, Math.max(58, (SCREEN_WIDTH - 88) / 4));
 const REACTION_EMOJIS = ['🤤', '🌶️', '😋', '🍗', '🍻'];
 
 export default function MatchScreen() {
+  const { language } = useLanguage();
   // Onboarding UI State
   const [activeTab, setActiveTab] = useState<'create' | 'join'>('create');
-  const [nickname, setNickname] = useState('นักชิมสายลุย');
+  const [nickname, setNickname] = useState(language === 'en' ? 'Foodie' : 'นักชิมสายลุย');
   const [selectedEmoji, setSelectedEmoji] = useState('🦊');
   const [selectedVetos, setSelectedVetos] = useState<string[]>([]);
   const [inputRoomCode, setInputRoomCode] = useState('');
@@ -69,7 +71,7 @@ export default function MatchScreen() {
       } else if (decksList.length > 0 && !selectedDeckId) {
         setSelectedDeckId(decksList[0].id);
       }
-    });
+    }).catch(() => showAlert('โหลดสำรับไม่สำเร็จ', 'ลองอีกครั้ง'));
   }, [localParams.deckId]);
 
   // Active Room State
@@ -80,6 +82,9 @@ export default function MatchScreen() {
   const [currentMenuIndex, setCurrentMenuIndex] = useState(0);
   const [matchedMenu, setMatchedMenu] = useState<Menu | null>(null);
   const [hasFinishedSwiping, setHasFinishedSwiping] = useState(false);
+  const [menuLoadError, setMenuLoadError] = useState(false);
+  const [isSwipeSaving, setIsSwipeSaving] = useState(false);
+  const swipeInProgressRef = useRef(false);
 
   // Nutrition Modal
   const [inspectMenu, setInspectMenu] = useState<Menu | null>(null);
@@ -118,6 +123,7 @@ export default function MatchScreen() {
     const channel = supabase.channel(`room_${room.id}`, {
       config: { broadcast: { self: true } },
     });
+    let previousRoomStatus = room.status;
 
     channel.on(
       'postgres_changes',
@@ -129,9 +135,18 @@ export default function MatchScreen() {
       },
       async (payload) => {
         const updatedRoom = payload.new as Room;
+        const restarted = updatedRoom.status === 'swiping' &&
+          (previousRoomStatus === 'matched' || previousRoomStatus === 'finished');
+        previousRoomStatus = updatedRoom.status;
         setRoom(updatedRoom);
 
-        if (updatedRoom.status === 'swiping' && deckMenus.length === 0) {
+        if (restarted) {
+          setMatchedMenu(null);
+          setHasFinishedSwiping(false);
+          setCurrentMenuIndex(0);
+          setFriendLikeNotices([]);
+        }
+        if (restarted || (updatedRoom.status === 'swiping' && deckMenus.length === 0)) {
           loadDeckMenus(updatedRoom.id, updatedRoom.deck_id);
         }
 
@@ -159,10 +174,13 @@ export default function MatchScreen() {
 
     channel.on('broadcast', { event: 'hype_alert' }, ({ payload }) => {
       feedback.heavy();
+      const eventDish = payload.name_th
+        ? getMenuName({ name_th: payload.name_th, name_en: payload.name_en }, getCurrentLanguage())
+        : payload.dish;
       setCurrentHype({
         id: Date.now().toString(),
         user: payload.user,
-        dish: payload.dish,
+        dish: eventDish,
       });
       setTimeout(() => setCurrentHype(null), 3000);
     });
@@ -172,7 +190,7 @@ export default function MatchScreen() {
         !payload ||
         payload.participantId === myParticipantRef.current?.id ||
         typeof payload.user !== 'string' ||
-        typeof payload.dish !== 'string' ||
+        (typeof payload.name_th !== 'string' && typeof payload.dish !== 'string') ||
         payload.action !== 'like'
       ) {
         return;
@@ -183,7 +201,9 @@ export default function MatchScreen() {
         {
           id: `${Date.now()}-${Math.random()}`,
           user: payload.user,
-          dish: payload.dish,
+          dish: typeof payload.name_th === 'string'
+            ? getMenuName({ name_th: payload.name_th, name_en: payload.name_en }, getCurrentLanguage())
+            : payload.dish,
         },
       ]);
     });
@@ -213,12 +233,12 @@ export default function MatchScreen() {
       Animated.timing(animY, {
         toValue: -340,
         duration: 1600,
-        useNativeDriver: true,
+        useNativeDriver: Platform.OS !== 'web',
       }),
       Animated.timing(animOpacity, {
         toValue: 0,
         duration: 1600,
-        useNativeDriver: true,
+        useNativeDriver: Platform.OS !== 'web',
       }),
     ]).start(() => {
       setFloatingEmojis(prev => prev.filter(e => e.id !== id));
@@ -239,11 +259,14 @@ export default function MatchScreen() {
   const loadDeckMenus = async (roomId: string, deckId?: string | null) => {
     try {
       setLoading(true);
+      setMenuLoadError(false);
+      setDeckMenus([]);
       const menus = await getFilteredMenusForRoom(roomId, deckId);
       setDeckMenus(menus);
       setCurrentMenuIndex(0);
     } catch (err: any) {
-      Alert.alert('ผิดพลาด', err?.message || 'ไม่สามารถโหลดสำรับอาหารได้');
+      setMenuLoadError(true);
+      showAlert('ผิดพลาด', err?.message || 'ไม่สามารถโหลดสำรับอาหารได้');
     } finally {
       setLoading(false);
     }
@@ -258,7 +281,7 @@ export default function MatchScreen() {
 
   const handleCreateRoom = async (isSolo: boolean = false) => {
     if (!nickname.trim()) {
-      Alert.alert('กรุณาระบุชื่อผู้เล่น');
+      showAlert('กรุณาระบุชื่อผู้เล่น');
       return;
     }
     setLoading(true);
@@ -282,7 +305,7 @@ export default function MatchScreen() {
         await loadDeckMenus(newRoom.id, newRoom.deck_id);
       }
     } catch (err: any) {
-      Alert.alert('เกิดข้อผิดพลาด', err?.message || 'ไม่สามารถสร้างห้องได้');
+      showAlert('เกิดข้อผิดพลาด', err?.message || 'ไม่สามารถสร้างห้องได้');
     } finally {
       setLoading(false);
     }
@@ -290,11 +313,11 @@ export default function MatchScreen() {
 
   const handleJoinRoom = async () => {
     if (!inputRoomCode.trim()) {
-      Alert.alert('กรุณากรอกรหัสห้อง 6 หลัก');
+      showAlert('กรุณากรอกรหัสห้อง 6 หลัก');
       return;
     }
     if (!nickname.trim()) {
-      Alert.alert('กรุณาระบุชื่อผู้เล่น');
+      showAlert('กรุณาระบุชื่อผู้เล่น');
       return;
     }
     setLoading(true);
@@ -319,7 +342,7 @@ export default function MatchScreen() {
         setMatchedMenu(menu);
       }
     } catch (err: any) {
-      Alert.alert('เกิดข้อผิดพลาด', err?.message || 'ไม่สามารถเข้าร่วมห้องได้');
+      showAlert('เกิดข้อผิดพลาด', err?.message || 'ไม่สามารถเข้าร่วมห้องได้');
     } finally {
       setLoading(false);
     }
@@ -335,7 +358,7 @@ export default function MatchScreen() {
       setRoom(updated);
       await loadDeckMenus(room.id, room.deck_id);
     } catch (err: any) {
-      Alert.alert('เกิดข้อผิดพลาด', err?.message || 'ไม่สามารถเริ่มได้');
+      showAlert('เกิดข้อผิดพลาด', err?.message || 'ไม่สามารถเริ่มได้');
     } finally {
       setLoading(false);
     }
@@ -344,7 +367,7 @@ export default function MatchScreen() {
   const handleShareRoom = () => {
     if (!room) return;
     Share.share({
-      message: `เข้าร่วมห้องเลือกอาหารใน KinRaiDee! รหัสห้อง: ${room.room_code}`,
+      message: translateText(`เข้าร่วมห้องเลือกอาหารใน KinRaiDee! รหัสห้อง: ${room.room_code}`),
     });
   };
 
@@ -356,61 +379,82 @@ export default function MatchScreen() {
     handleShareRoom();
   };
 
-  const handleSwipe = async (action: 'pass' | 'like' | 'super_like') => {
-    if (!room || !myParticipant || currentMenuIndex >= deckMenus.length) return;
+  const handleSwipe = async (action: 'pass' | 'like' | 'super_like'): Promise<boolean> => {
+    if (swipeInProgressRef.current || !room || !myParticipant || currentMenuIndex >= deckMenus.length) return false;
 
-    const currentDish = deckMenus[currentMenuIndex];
+    swipeInProgressRef.current = true;
+    setIsSwipeSaving(true);
 
-    if (action === 'super_like' && channelRef.current) {
-      channelRef.current.send({
-        type: 'broadcast',
-        event: 'hype_alert',
-        payload: {
-          user: myParticipant.nickname,
-          dish: currentDish.name_th,
-        },
-      });
-    }
+    try {
+      const currentDish = deckMenus[currentMenuIndex];
+      const swipeSaved = await submitSwipe(room.id, myParticipant.id, currentDish.id, action);
 
-    const swipeSaved = await submitSwipe(room.id, myParticipant.id, currentDish.id, action);
+      if (!swipeSaved) {
+        showAlert('บันทึกการโหวตไม่สำเร็จ', 'ลองอีกครั้งได้เลย เมนูนี้ยังไม่ถูกข้าม');
+        return false;
+      }
 
-    if (swipeSaved && action === 'like' && channelRef.current) {
-      void channelRef.current.send({
-        type: 'broadcast',
-        event: 'friend_liked_dish',
-        payload: {
-          participantId: myParticipant.id,
-          user: myParticipant.nickname,
-          dish: currentDish.name_th,
-          action: 'like',
-        },
-      }).catch((error: unknown) => {
-        console.warn('Unable to send friend-like notice:', error);
-      });
-    }
+      if (action === 'super_like' && channelRef.current) {
+        void channelRef.current.send({
+          type: 'broadcast',
+          event: 'hype_alert',
+          payload: {
+            user: myParticipant.nickname,
+            dish: getMenuName(currentDish, language),
+            name_th: currentDish.name_th,
+            name_en: currentDish.name_en,
+          },
+        }).catch((error: unknown) => console.warn('Unable to send hype notice:', error));
+      }
 
-    if (participants.length <= 1 && (action === 'like' || action === 'super_like')) {
-      const updatedRoom = {
-        ...room,
-        status: 'matched' as const,
-        matched_menu_id: currentDish.id,
-      };
-      setRoom(updatedRoom);
-      setMatchedMenu(currentDish);
-      return;
-    }
+      if (action === 'like' && channelRef.current) {
+        void channelRef.current.send({
+          type: 'broadcast',
+          event: 'friend_liked_dish',
+          payload: {
+            participantId: myParticipant.id,
+            user: myParticipant.nickname,
+            dish: getMenuName(currentDish, language),
+            name_th: currentDish.name_th,
+            name_en: currentDish.name_en,
+            action: 'like',
+          },
+        }).catch((error: unknown) => console.warn('Unable to send friend-like notice:', error));
+      }
 
-    const nextIndex = currentMenuIndex + 1;
-    if (nextIndex < deckMenus.length) {
+      if (participants.length <= 1 && (action === 'like' || action === 'super_like')) {
+        setRoom((current) => current?.id === room.id
+          ? { ...current, status: 'matched', matched_menu_id: currentDish.id }
+          : current);
+        setMatchedMenu(currentDish);
+        return true;
+      }
+
+      const nextIndex = currentMenuIndex + 1;
       setCurrentMenuIndex(nextIndex);
-    } else {
-      setCurrentMenuIndex(nextIndex);
+      if (nextIndex < deckMenus.length) return true;
+
       setHasFinishedSwiping(true);
       try {
         const outcome = await resolveRoomRound(room.id, deckMenus.length);
-        setRoom({ ...room, status: outcome.status, matched_menu_id: outcome.matched_menu_id });
-        if (outcome.status === 'matched' && outcome.matched_menu_id) setMatchedMenu(await getMatchedMenu(outcome.matched_menu_id));
-      } catch (error) { console.warn('Unable to resolve group swipes yet:', error); }
+        setRoom((current) => current?.id === room.id
+          ? { ...current, status: outcome.status, matched_menu_id: outcome.matched_menu_id }
+          : current);
+        if (outcome.status === 'matched' && outcome.matched_menu_id) {
+          setMatchedMenu(await getMatchedMenu(outcome.matched_menu_id));
+        }
+      } catch (error) {
+        console.warn('Unable to resolve group swipes yet:', error);
+        showAlert('ส่งโหวตแล้ว', 'ระบบกำลังรอสรุปผล โปรดรอสักครู่หรือกลับเข้าห้องอีกครั้ง');
+      }
+      return true;
+    } catch (error) {
+      console.error('Unable to save swipe:', error);
+      showAlert('บันทึกการโหวตไม่สำเร็จ', 'ตรวจสอบอินเทอร์เน็ตแล้วลองปัดเมนูนี้อีกครั้ง');
+      return false;
+    } finally {
+      swipeInProgressRef.current = false;
+      setIsSwipeSaving(false);
     }
   };
 
@@ -426,13 +470,25 @@ export default function MatchScreen() {
     setHasFinishedSwiping(false);
   };
 
-  const handleReroll = () => {
-    if (!room) return;
-    setMatchedMenu(null);
-    setHasFinishedSwiping(false);
-    const updated = { ...room, status: 'swiping' as const, matched_menu_id: null };
-    setRoom(updated);
-    loadDeckMenus(room.id, room.deck_id);
+  const handleReroll = async () => {
+    if (!room || swipeInProgressRef.current) return;
+    swipeInProgressRef.current = true;
+    setLoading(true);
+    try {
+      await rerollRoom(room.id);
+      setMatchedMenu(null);
+      setHasFinishedSwiping(false);
+      setCurrentMenuIndex(0);
+      setFriendLikeNotices([]);
+      setRoom(current => current?.id === room.id ? { ...current, status: 'swiping', matched_menu_id: null } : current);
+      await loadDeckMenus(room.id, room.deck_id);
+    } catch (error: any) {
+      showAlert('ผิดพลาด', error?.message || 'ไม่สามารถสุ่มใหม่ได้');
+      throw error;
+    } finally {
+      swipeInProgressRef.current = false;
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -450,12 +506,15 @@ export default function MatchScreen() {
   }, [room?.id, room?.status, hasFinishedSwiping, deckMenus.length]);
 
   if (room && room.status === 'finished') {
-    return <View style={styles.fullscreen}><View style={styles.emptyDeck}><Text style={styles.emptyDeckTitle}>ยังไม่มีเมนูที่กลุ่มชอบร่วมกัน</Text><Text style={styles.emptyDeckSubtitle}>ลองเริ่มรอบใหม่ หรือเปลี่ยนสำรับอาหาร</Text><TouchableOpacity style={styles.finishButton} onPress={handleReroll}><Text style={styles.finishButtonText}>เริ่มรอบใหม่</Text></TouchableOpacity><TouchableOpacity onPress={handleExitRoom}><Text style={styles.finishExit}>ออกจากห้อง</Text></TouchableOpacity></View></View>;
+    return <View style={styles.fullscreen}><View style={styles.emptyDeck}><Text style={styles.emptyDeckTitle}>ยังไม่มีเมนูที่กลุ่มชอบร่วมกัน</Text><Text style={styles.emptyDeckSubtitle}>ลองเริ่มรอบใหม่ หรือเปลี่ยนสำรับอาหาร</Text><TouchableOpacity style={styles.finishButton} onPress={() => { void handleReroll().catch(() => undefined); }} disabled={loading}><Text style={styles.finishButtonText}>เริ่มรอบใหม่</Text></TouchableOpacity><TouchableOpacity onPress={handleExitRoom}><Text style={styles.finishExit}>ออกจากห้อง</Text></TouchableOpacity></View></View>;
   }
 
   // -------------------------------------------------------------
   // VIEW: MATCHED CELEBRATION
   // -------------------------------------------------------------
+  if (room?.status === 'matched' && !matchedMenu) {
+    return <View style={styles.fullscreen}><View style={styles.emptyDeck}><ActivityIndicator color="#E96A35" /><Text style={styles.emptyDeckTitle}>{language === 'en' ? 'Loading match result…' : 'กำลังโหลดผลจับคู่…'}</Text></View></View>;
+  }
   if (room && room.status === 'matched' && matchedMenu) {
     return (
       <View style={styles.fullscreen}>
@@ -487,7 +546,7 @@ export default function MatchScreen() {
             <Text style={styles.roomTagText}>ห้อง {room.room_code}</Text>
           </TouchableOpacity>
           <Text style={styles.deckCounter}>
-            {hasFinishedSwiping ? 'รอเพื่อน…' : `${currentMenuIndex + 1} จาก ${deckMenus.length || 1}`}
+            {hasFinishedSwiping ? 'รอเพื่อน…' : `${Math.min(currentMenuIndex + 1, deckMenus.length)} ${language === 'en' ? 'of' : 'จาก'} ${deckMenus.length}`}
           </Text>
           <TouchableOpacity style={styles.exitBtn} onPress={handleExitRoom} activeOpacity={0.7}>
             <Text style={styles.exitBtnText}>ออก</Text>
@@ -495,11 +554,11 @@ export default function MatchScreen() {
         </View>
 
         {/* Card Arena */}
-        <View style={styles.cardArea}>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.cardArea}>
           {!loading && currentMenu ? (
             <>
-              <View style={[styles.cardStackBack, { pointerEvents: 'none' }]} />
-              <View style={[styles.cardStackMiddle, { pointerEvents: 'none' }]} />
+              <View style={[styles.cardStackBack, { width: '82%', pointerEvents: 'none' }]} />
+              <View style={[styles.cardStackMiddle, { width: '86%', pointerEvents: 'none' }]} />
             </>
           ) : null}
           {loading ? (
@@ -515,16 +574,20 @@ export default function MatchScreen() {
             <View style={styles.emptyDeck}><ActivityIndicator color="#E96A35" /><Text style={styles.emptyDeckTitle}>โหวตครบแล้ว</Text><Text style={styles.emptyDeckSubtitle}>กำลังรอเพื่อนในกลุ่มปัดให้ครบ…</Text></View>
           ) : (
             <View style={styles.emptyDeck}>
-              <Text style={styles.emptyDeckTitle}>ประมวลผลเมนูเรียบร้อย</Text>
+              <Text style={styles.emptyDeckTitle}>{menuLoadError ? 'โหลดเมนูไม่สำเร็จ' : 'ไม่มีเมนูที่ตรงกับเงื่อนไข'}</Text>
+              <Text style={styles.emptyDeckSubtitle}>ลองเปลี่ยนสำรับหรือปรับเงื่อนไขอาหารแล้วเริ่มใหม่</Text>
+              {menuLoadError && <TouchableOpacity style={styles.finishButton} onPress={() => loadDeckMenus(room.id, room.deck_id)}><Text style={styles.finishButtonText}>ลองอีกครั้ง</Text></TouchableOpacity>}
+              <TouchableOpacity onPress={handleExitRoom}><Text style={styles.finishExit}>ออกจากห้อง</Text></TouchableOpacity>
             </View>
           )}
-        </View>
+        </ScrollView>
 
         {/* Actions Bar */}
-        {!hasFinishedSwiping && <View style={styles.actionsBar}>
+        {!hasFinishedSwiping && !!currentMenu && !loading && <View style={styles.actionsBar}>
           <TouchableOpacity
             style={[styles.actionButton, styles.passButton]}
             onPress={() => handleSwipe('pass')}
+            disabled={isSwipeSaving}
             activeOpacity={0.8}
           >
             <Text style={styles.actionIconPass}>✕</Text>
@@ -543,6 +606,7 @@ export default function MatchScreen() {
           <TouchableOpacity
             style={[styles.actionButton, styles.likeButton]}
             onPress={() => handleSwipe('like')}
+            disabled={isSwipeSaving}
             activeOpacity={0.8}
           >
             <Text style={styles.actionIconLike}>♡</Text>
@@ -552,6 +616,7 @@ export default function MatchScreen() {
           <TouchableOpacity
             style={[styles.actionButton, styles.cravingButton]}
             onPress={() => handleSwipe('super_like')}
+            disabled={isSwipeSaving}
             activeOpacity={0.8}
           >
             <Text style={styles.actionIconCraving}>★</Text>
@@ -653,7 +718,7 @@ export default function MatchScreen() {
                   <Text style={styles.memberAvatarText}>{p.avatar_emoji || '🦊'}</Text>
                 </View>
                 <View style={styles.memberDetails}>
-                  <Text style={styles.memberName}>
+                  <Text style={styles.memberName} translate={false}>
                     {p.nickname} {p.nickname === room.host_nickname ? '(Host)' : ''}
                   </Text>
                   <Text style={styles.memberDietary}>
@@ -715,7 +780,9 @@ export default function MatchScreen() {
             <View style={styles.waitingBanner}>
               <ActivityIndicator size="small" color="#E96A35" />
               <Text style={styles.waitingBannerText}>
-                รอ {room.host_nickname} กดเริ่มโหวต...
+                {language === 'en' ? 'Waiting for ' : 'รอ '}
+                <Text translate={false}>{room.host_nickname}</Text>
+                {language === 'en' ? ' to start swiping…' : ' กดเริ่มโหวต...'}
               </Text>
             </View>
           )}
@@ -858,8 +925,8 @@ export default function MatchScreen() {
                       }}
                       activeOpacity={0.7}
                     >
-                      <Text style={[styles.dietaryChipText, isSelected && styles.dietaryChipTextSelected]}>
-                        {isSelected ? '✓ ' : ''}{d.title} ({d.dish_count ?? 0} เมนู)
+                      <Text translate={false} style={[styles.dietaryChipText, isSelected && styles.dietaryChipTextSelected]}>
+                        {`${isSelected ? '✓ ' : ''}${d.title} (${d.dish_count ?? 0} ${language === 'en' ? 'dishes' : 'เมนู'})`}
                       </Text>
                     </TouchableOpacity>
                   );
@@ -1117,7 +1184,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   dietaryChipTextSelected: {
-    color: '#E96A35',
+    color: '#A2431F',
     fontWeight: '700',
   },
   primaryActionButton: {
@@ -1428,11 +1495,11 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   cardArea: {
-    flex: 1,
+    flexGrow: 1,
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: 'transparent',
-    minHeight: MATCH_CARD_HEIGHT + 8,
+    paddingVertical: 14,
   },
   cardStackBack: {
     position: 'absolute',
@@ -1473,7 +1540,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    gap: 16,
+    gap: 8,
     paddingVertical: 12,
     backgroundColor: 'transparent',
   },
@@ -1523,18 +1590,24 @@ const styles = StyleSheet.create({
   },
   actionLabel: {
     fontSize: 10,
+    lineHeight: 13,
+    textAlign: 'center',
     fontWeight: '600',
     color: '#82796F',
     marginTop: 2,
   },
   actionLabelCraving: {
     fontSize: 10,
+    lineHeight: 13,
+    textAlign: 'center',
     fontWeight: '700',
     color: '#E96A35',
     marginTop: 2,
   },
   reactionBar: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    paddingHorizontal: 8,
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 6,

@@ -1,3 +1,4 @@
+import { showAlert } from '@/lib/alerts';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   StyleSheet,
@@ -5,23 +6,26 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Modal,
-  TextInput,
-  Alert,
   Platform,
+  AppState,
 } from 'react-native';
 import { platformShadow } from '@/lib/platformShadow';
-import { Text, View } from '@/components/Themed';
+import { Text, TextInput, View } from '@/components/Themed';
 import { DailyLog, Menu } from '@/lib/types';
 import { getDailyLogs, logDailyMeal, getSessionUser, signOutUser } from '@/lib/api';
 import { supabase } from '@/lib/supabase';
+import { getMenuName, useLanguage } from '@/lib/language';
 import { feedback } from '@/lib/feedback';
 import { getEcoTier, calculateCarbonKmEquivalent } from '@/lib/sustainability';
 import AuthModal from '@/components/AuthModal';
 
 export default function NutritionScreen() {
+  const { language } = useLanguage();
+  const numberLocale = language === 'en' ? 'en-US' : 'th-TH';
   const [logs, setLogs] = useState<DailyLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [logLoadError, setLogLoadError] = useState(false);
 
   // Supabase Auth State
   const [currentUser, setCurrentUser] = useState<any>(null);
@@ -36,6 +40,7 @@ export default function NutritionScreen() {
   const fetchLogs = useCallback(async (userId?: string) => {
     if (!userId) {
       setLogs([]);
+      setLogLoadError(false);
       setLoading(false);
       setRefreshing(false);
       return;
@@ -43,10 +48,12 @@ export default function NutritionScreen() {
 
     try {
       setRefreshing(true);
+      setLogLoadError(false);
       const data = await getDailyLogs(userId);
       setLogs(data);
     } catch (err) {
       console.error(err);
+      setLogLoadError(true);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -73,6 +80,22 @@ export default function NutritionScreen() {
 
   useEffect(() => {
     void fetchLogs(currentUser?.id);
+  }, [currentUser?.id, fetchLogs]);
+
+  useEffect(() => {
+    if (!currentUser?.id) return;
+    // Refresh after midnight or when returning to the app after a lost connection.
+    let timer: ReturnType<typeof setTimeout>;
+    const schedule = () => {
+      const now = new Date();
+      const nextDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      timer = setTimeout(() => { void fetchLogs(currentUser.id); schedule(); }, nextDay.getTime() - now.getTime() + 1000);
+    };
+    schedule();
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') void fetchLogs(currentUser.id);
+    });
+    return () => { clearTimeout(timer); subscription.remove(); };
   }, [currentUser?.id, fetchLogs]);
 
   const fetchMenus = async () => {
@@ -117,9 +140,9 @@ export default function NutritionScreen() {
     try {
       await signOutUser();
       setCurrentUser(null);
-      Alert.alert('ออกจากระบบแล้ว', 'คุณกลับสู่โหมดผู้ใช้งานทั่วไป (Guest)');
+      showAlert('ออกจากระบบแล้ว', 'คุณกลับสู่โหมดผู้ใช้งานทั่วไป (Guest)');
     } catch (err: any) {
-      Alert.alert('ผิดพลาด', err?.message || 'ไม่สามารถออกจากระบบได้');
+      showAlert('ผิดพลาด', err?.message || 'ไม่สามารถออกจากระบบได้');
     }
   };
 
@@ -147,9 +170,9 @@ export default function NutritionScreen() {
       setShowAddModal(false);
       setExtraKcal('0');
       await fetchLogs(currentUser.id);
-      Alert.alert('บันทึกเรียบร้อย', `เพิ่ม "${chosen.name_th}" เรียบร้อยแล้ว`);
+      showAlert('บันทึกเรียบร้อย', `เพิ่ม "${getMenuName(chosen, language)}" เรียบร้อยแล้ว`);
     } catch (err: any) {
-      Alert.alert('ผิดพลาด', err?.message || 'ไม่สามารถบันทึกได้');
+      showAlert('ผิดพลาด', err?.message || 'ไม่สามารถบันทึกได้');
     }
   };
 
@@ -206,18 +229,18 @@ export default function NutritionScreen() {
         <View style={styles.cardHeader}>
           <Text style={styles.cardTitle}>พลังงานรวมวันนี้</Text>
           <Text style={styles.dateBadge}>
-            {new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'short' })}
+            {new Date().toLocaleDateString(numberLocale, { day: 'numeric', month: 'short' })}
           </Text>
         </View>
 
         <View style={styles.calorieStats}>
           <View style={styles.calorieBox}>
-            <Text style={styles.calorieValue}>{totalCalories.toLocaleString()}</Text>
+            <Text style={styles.calorieValue}>{totalCalories.toLocaleString(numberLocale)}</Text>
             <Text style={styles.calorieLabel}>รับประทานไปแล้ว (kcal)</Text>
           </View>
           <Text style={styles.calorieSlash}>/</Text>
           <View style={styles.calorieBox}>
-            <Text style={styles.calorieTarget}>{TARGET_CALORIES.toLocaleString()}</Text>
+            <Text style={styles.calorieTarget}>{TARGET_CALORIES.toLocaleString(numberLocale)}</Text>
           <Text style={styles.calorieLabel}>เป้าหมายทั่วไป (kcal)</Text>
           </View>
         </View>
@@ -233,6 +256,7 @@ export default function NutritionScreen() {
       {/* Macronutrient Distribution */}
       <View style={styles.card}>
         <Text style={styles.cardTitle}>สัดส่วนสารอาหารหลัก</Text>
+        <Text style={styles.ecoDashboardSubtitle}>ตัวเลขเป็นค่าประมาณจากเมนูที่บันทึกและอาจต่างตามสูตรหรือปริมาณจริง</Text>
 
         <View style={styles.macroRow}>
           <View style={styles.macroItem}>
@@ -262,9 +286,9 @@ export default function NutritionScreen() {
       {/* Global Sustainability & Eco Impact Card */}
       <View style={[styles.card, styles.ecoDashboardCard]}>
         <View style={styles.cardHeader}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'transparent' }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 1, gap: 6, backgroundColor: 'transparent' }}>
             <Text style={{ fontSize: 18 }}>🌍</Text>
-            <Text style={[styles.cardTitle, { color: '#166534', marginBottom: 0 }]}>
+            <Text style={[styles.cardTitle, { color: '#166534', marginBottom: 0, flexShrink: 1 }]}>
               ผลกระทบสิ่งแวดล้อมวันนี้
             </Text>
           </View>
@@ -276,8 +300,9 @@ export default function NutritionScreen() {
         </View>
 
         <Text style={styles.ecoDashboardSubtitle}>
-          สถิติการลดคาร์บอนและป้องกันขยะอาหารจากมื้อที่คุณเลือกทาน
+          ค่าคาร์บอนสะสมและประมาณขยะอาหารที่ป้องกันได้จากมื้อที่บันทึก
         </Text>
+        <Text style={styles.ecoDashboardSubtitle}>ค่าคาร์บอนและขยะอาหารเป็นค่าประมาณ</Text>
 
         {/* 3 Metric Columns */}
         <View style={styles.ecoMetricRow}>
@@ -313,7 +338,7 @@ export default function NutritionScreen() {
         <View style={styles.ecoComparisonBanner}>
           <Text style={styles.ecoComparisonBannerText}>
             🚗 ปล่อยก๊าซเทียบเท่าขับรถยนต์: <Text style={{ fontWeight: '700' }}>~{kmDrivingEquiv} กม.</Text>
-            {totalSavedWasteG > 0 ? `  •  🌱 ลดขยะฝังกลบ ${totalSavedWasteG}g` : ''}
+            {totalSavedWasteG > 0 && <Text>{language === 'en' ? `  •  🌱 Estimated food waste prevented: ${totalSavedWasteG}g` : `  •  🌱 ประมาณขยะอาหารที่ป้องกันได้ ${totalSavedWasteG}g`}</Text>}
           </Text>
         </View>
       </View>
@@ -331,7 +356,14 @@ export default function NutritionScreen() {
           </TouchableOpacity>
         </View>
 
-        {loading ? (
+        {logLoadError ? (
+          <View style={styles.emptyLog}>
+            <Text style={styles.emptyLogText}>{language === 'en' ? 'Could not load meal history' : 'โหลดประวัติมื้ออาหารไม่สำเร็จ'}</Text>
+            <TouchableOpacity style={styles.addSmallBtn} onPress={() => fetchLogs(currentUser?.id)} accessibilityRole="button">
+              <Text>{language === 'en' ? 'Try again' : 'ลองอีกครั้ง'}</Text>
+            </TouchableOpacity>
+          </View>
+        ) : loading ? (
           <ActivityIndicator color="#E96A35" style={{ marginVertical: 24 }} />
         ) : logs.length === 0 ? (
           <View style={styles.emptyLog}>
@@ -346,11 +378,11 @@ export default function NutritionScreen() {
             return (
               <View key={item.id} style={styles.mealItem}>
                 <View style={styles.mealInfo}>
-                  <Text style={styles.mealName}>
-                    {item.menus?.name_th || 'มื้ออาหาร'}
+                  <Text style={styles.mealName} translate={false}>
+                    {item.menus ? getMenuName(item.menus, language) : 'มื้ออาหาร'}
                   </Text>
                   <Text style={styles.mealTime}>
-                    {new Date(item.logged_at).toLocaleTimeString('th-TH', {
+                    {new Date(item.logged_at).toLocaleTimeString(numberLocale, {
                       hour: '2-digit',
                       minute: '2-digit',
                     })}{' '}
@@ -404,7 +436,7 @@ export default function NutritionScreen() {
                       selectedMenuId === m.id && styles.menuChoiceTextSelected,
                     ]}
                   >
-                    {m.name_th} ({m.calories} kcal)
+                    <Text translate={false}>{getMenuName(m, language)}</Text> ({m.calories} kcal)
                   </Text>
                 </TouchableOpacity>
               ))}
@@ -540,6 +572,8 @@ const styles = StyleSheet.create({
   },
   cardHeader: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 10,
@@ -729,6 +763,8 @@ const styles = StyleSheet.create({
   },
   mealHeader: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 8,

@@ -2,17 +2,18 @@
   "expo": {
     "name": "KinRaiDee",
     "slug": "kinraidee",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "kinraidee",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.kinraidee.app"
     },
     "android": {
       "package": "com.kinraidee.app",
+      "versionCode": 2,
       "adaptiveIcon": {
         "backgroundColor": "#FAF5EE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

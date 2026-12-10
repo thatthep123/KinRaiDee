@@ -1,6 +1,3 @@
-import { useColorScheme as useColorSchemeCore } from 'react-native';
-
-export const useColorScheme = () => {
-  const coreScheme = useColorSchemeCore();
-  return coreScheme === 'unspecified' ? 'light' : coreScheme;
-};
+// Screens currently use the warm light palette. Keep themed defaults consistent
+// with those backgrounds even when the phone uses a dark system theme.
+export const useColorScheme = () => 'light' as const;

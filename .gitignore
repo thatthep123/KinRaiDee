@@ -43,6 +43,11 @@ yarn-error.*
 
 # Antigravity / Agents
 .agents/
+.claude/
 skills-lock.json
 supabase/.temp/
+
+# Local build outputs & temporary artifacts
+output/
+tmp/
 

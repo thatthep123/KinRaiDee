@@ -1,141 +1,96 @@
-﻿# 🏗️ KinRaiDee - System Design & Architecture Document
+# KinRaiDee: การออกแบบระบบ
 
-## 1. ภาพรวมสถาปัตยกรรมระบบ (System Architecture)
+> อัปเดตหลังทดสอบ 13 ต.ค. 2569: สร้าง Android APK preview สำเร็จแล้ว และตรวจ Re-roll/จบรอบไม่มีผู้ชนะกับสอง client ผ่าน รายงานเก่าด้านล่างต้องอ่านคู่กับ [ผลรอบล่าสุด](../output/qa-20261013/demo-retest.md) และ [สถานะ Release](RELEASE.md) การติดตั้ง/gesture บนโทรศัพท์จริงยังไม่ยืนยัน
 
-```
-+-------------------------------------------------------------------------+
-|                              CLIENT TIER                                |
-|   Expo (React Native) Mobile App (iOS / Android) & Expo Web Preview    |
-|   - Reanimated Swipe Deck                                               |
-|   - Expo Haptics & Audio FX                                             |
-|   - Floating Reaction Overlay                                           |
-|   - Daily Calorie Ring Dashboard                                        |
-+-------------------------------------------------------------------------+
-                                    │
-                                    │ HTTPS (PostgREST / Storage)
-                                    │ WSS (Supabase Realtime WebSockets)
-                                    ▼
-+-------------------------------------------------------------------------+
-|                            BACKEND PLATFORM                             |
-|                             Supabase Cloud                              |
-|  +----------------------+ +---------------------+ +------------------+  |
-|  |   PostgreSQL DB      | |  Realtime Engine    | |  Object Storage  |  |
-|  |   - Schema Tables    | |  - Channel Presence | |  - Bucket:       |  |
-|  |   - Database Trigger | |  - Broadcast Hype   | |    dish-images   |  |
-|  |   - RLS Security     | |  - Live Reactions   | |                  |  |
-|  +----------------------+ +---------------------+ +------------------+  |
-+-------------------------------------------------------------------------+
-```
+ปรับ 13 ต.ค. 2569 ตาม source/migrations ใน workspace ไม่ใช่ตรวจฐานข้อมูลสดรอบใหม่
 
----
+## สถาปัตยกรรม
 
-## 2. วงจรชีวิตของห้อง (Room Lifecycle & State Machine)
+Expo SDK 57 / React Native 0.86.3 / React 19.2.3 / TypeScript / Expo Router เป็น client; Supabase เป็น backend
 
-สถานะของห้อง (`rooms.status`) มีการเปลี่ยนแปลงดังนี้:
+| ส่วน | วิธีเชื่อม | ความรับผิดชอบ |
+|---|---|---|
+| Match / Decks / Health / Admin | lib/api.ts และ supabase-js | UI, filter, animation, locale และ error handling |
+| Supabase Auth/PostgREST | HTTPS | session และ Data API |
+| Supabase Realtime | WSS | Postgres Changes และ Broadcast |
+| Storage dish-images | HTTPS | รูปเมนู; client ใช้ image picker/upload |
+| PostgreSQL | trigger และ RPC | persist votes และสรุป Match |
+| Google Maps | Linking.openURL | ค้นหาร้านภายนอก ไม่ได้เลือกร้านในแอป |
 
-```
-    [ lobby ] ─────────────► [ swiping ] ─────────────► [ matched ]
-  (รอสมาชิกเข้าห้อง,         (ทุกคนกำลังปัดการ์ด,       (ทุกคน Like ตรงกัน
-  ติ๊ก Veto Filters)         ส่งเสียงเอฟเฟกต์)          หรือแต้มสูงสุดชนะ)
-                                                            │
-                                  ▲                         │
-                                  │      [ Re-roll ]        ▼
-                                  └──────────────────── [ finished ]
-                                                    (บันทึกโภชนาการ,
-                                                     จบมื้ออาหาร)
-```
+## ERD แบบสรุป
 
-1. **`lobby`:** เจ้าของห้องสร้างห้อง สมาชิกกรอกรหัส 6 หลักเข้ามา ติ๊กข้อจำกัดส่วนตัว (Veto Restrictions)
-2. **`swiping`:** เริ่มเกม ระบบคำนวณ Deck การ์ดที่ทุกคนกินได้ และเริ่มนับเวลาปัดซ้าย/ขวา/ขึ้น
-3. **`matched`:** เมื่อ Database Trigger ตรวจพบว่ามีเมนูที่ทุกคน Like ตรงกัน หรือปัดครบสำรับแล้วเมนูใดได้คะแนนสูงสุด ระบบจะเปลี่ยนสถานะเป็น `matched` และจุดพลุ Confetti ฉลองทันที
-4. **`finished`:** ผู้ใช้กด "ฉันกินจานนี้" เพื่อบันทึกโภชนาการเข้า Daily Intake หรือกด "Re-roll" เพื่อกลับไปปัดสำรับใหม่
-
----
-
-## 3. ผังข้อมูลและความสัมพันธ์ (Entity Relationship Diagram)
+ผังอ้างอิง foreign keys จาก migration ไม่ใช่ทุก column ของ schema สด
 
 ```mermaid
 erDiagram
-    ROOMS ||--o{ PARTICIPANTS : "มีผู้เข้าร่วม"
-    ROOMS ||--o{ SWIPES : "บันทึกการปัด"
-    DECKS ||--o{ DECK_MENUS : "ประกอบด้วย"
-    MENUS ||--o{ DECK_MENUS : "อยู่ในเด็ค"
-    USERS_DAILY_LOGS }o--|| MENUS : "อ้างอิงโภชนาการ"
-
-    ROOMS {
-        uuid id PK
-        string room_code UK
-        uuid deck_id FK
-        string status
-        uuid matched_menu_id FK
-        timestamp created_at
-    }
-
-    PARTICIPANTS {
-        uuid id PK
-        uuid room_id FK
-        string nickname
-        string avatar_emoji
-        string[] veto_restrictions
-        boolean is_ready
-    }
-
-    MENUS {
-        uuid id PK
-        string name_th
-        string name_en
-        string image_url
-        string[] tags
-        int calories
-        float protein_g
-        float carbs_g
-        float fat_g
-        int sodium_mg
-        boolean is_neutral_dish
-    }
-
-    SWIPES {
-        uuid id PK
-        uuid room_id FK
-        uuid participant_id FK
-        uuid menu_id FK
-        string action
-        int score_weight
-        timestamp created_at
-    }
-
-    DECKS {
-        uuid id PK
-        string title
-        string deck_code UK
-        string description
-        boolean is_public
-    }
-
-    USERS_DAILY_LOGS {
-        uuid id PK
-        string user_identifier
-        date log_date
-        uuid menu_id FK
-        int extra_calories
-        int total_calories
-        float total_protein_g
-    }
+    DECKS ||--o{ DECK_MENUS : contains
+    MENUS ||--o{ DECK_MENUS : included_in
+    DECKS o|--o{ ROOMS : selected_by
+    ROOMS ||--o{ PARTICIPANTS : contains
+    ROOMS ||--o{ SWIPES : receives
+    PARTICIPANTS ||--o{ SWIPES : submits
+    MENUS ||--o{ SWIPES : voted_on
+    MENUS o|--o{ ROOMS : winner_of
+    MENUS ||--o{ USERS_DAILY_LOGS : recorded_as
+    AUTH_USERS o|--o{ DECKS : owns
+    AUTH_USERS o|--o{ MENUS : owns
+    AUTH_USERS ||--o{ USERS_DAILY_LOGS : owns
+    AUTH_USERS ||--o| ADMIN_USERS : may_have_role
 ```
 
----
+| ตาราง | ข้อมูลสำคัญ |
+|---|---|
+| rooms | id, room_code, host_nickname, deck_id, status, matched_menu_id |
+| participants | id, room_id, nickname, avatar_emoji, veto_restrictions, is_ready, joined_at |
+| swipes | room_id, participant_id, menu_id, action, score_weight; upsert ด้วยสาม ID |
+| menus | TH/EN, รูป/หลายรูป, tags, สารอาหาร, carbon_kg_co2e, owner_id |
+| decks / deck_menus | รหัสสำรับ/ชื่อ/owner/is_public และรายการเชื่อมเมนู |
+| users_daily_logs | user_id, menu_id, log_date, logged_at, calories/protein, portion/Zero Waste/carbon |
+| admin_users | user_id อ้างอิง auth.users |
 
-## 4. กลไก Realtime และ Database Automation
+## วงจรห้อง
 
-### 4.1 Supabase Realtime Channels
-* **Channel Name:** `room:<room_code>`
-* **Presence:** ตรวจจับว่าใครกำลังออนไลน์อยู่ในห้อง และใครกด Ready แล้ว
-* **Broadcast Events:**
-  * `event: 'hype_alert'`: ยิงแจ้งเตือนไฟลุกเมื่อมีคนปัดขึ้น (Swipe Up)
-  * `event: 'live_reaction'`: ยิงสติกเกอร์และเล่นเสียงเอฟเฟกต์
-  * `event: 'match_found'`: แจ้งให้ทุก Client สลับหน้าจอไปยังหน้า Match ทันที
+```text
+lobby --Host เริ่ม--> swiping
+swiping --ทุกคน Like/Super Like เมนูเดียวกัน--> matched
+swiping --โหวตครบ / คะแนนสูงสุด > 0--> matched
+swiping --โหวตครบ / ไม่มีคะแนนบวก--> finished
+matched --Login และบันทึก--> users_daily_logs (แยกจากสถานะห้อง)
+```
 
-### 4.2 Automated Database Trigger (`check_room_match`)
-* ติดตั้ง Trigger บนตาราง `SWIPES` ที่ระดับ PostgreSQL
-* เมื่อมีคำสั่ง `INSERT` ลงตาราง `SWIPES` ฟังก์ชันจะนับคะแนนว่าเมนูใดมีจำนวน Like เท่ากับจำนวนสมาชิกทั้งหมดในห้อง ณ เวลานั้น
-* หากครบ 100% Consensus ฟังก์ชันจะรันคำสั่ง `UPDATE rooms SET status = 'matched', matched_menu_id = NEW.menu_id WHERE id = NEW.room_id` อัตโนมัติในระดับ Database Engine
+การบันทึกมื้อไม่ใช่การเปลี่ยนห้องเป็น finished ออกห้องเคลียร์ state client ไม่ยืนยันว่าลบ participant ในฐานข้อมูล
+
+Re-roll รอบเดิมในหน้า Match มี API ผ่าน MatchCelebration อยู่แล้ว ส่วน finished เคย reset local เท่านั้น รอบ 13 ต.ค. รวม API ที่ parent, ตรวจ errors และ reset peer state ผ่าน Realtime; ทั้ง matched/finished กลับไปการ์ดแรกสอง client ผ่าน แต่ยังเป็นสองคำขอ ไม่รับรอง atomic/concurrent reset
+
+## ลำดับข้อมูล
+
+| ขั้น | การทำงาน | จุดตรวจ |
+|---|---|---|
+| 1 | createRoom เขียน room และ host participant | สองคำขอ; ต้องตรวจข้อมูลค้างหากบางขั้นล้มเหลว |
+| 2 | joinRoom ค้นรหัสแล้วเพิ่ม participant | finished ปฏิเสธ; กลับเข้าห้อง/ซ้ำยังไม่ครบ |
+| 3 | รวม veto และอ่านสำรับ | ผลว่างไม่เพิ่มอาหารที่ห้ามกลับมา |
+| 4 | submitSwipe upsert พร้อม score | client กันคำขอซ้อน; error คืน false ไม่ข้าม |
+| 5 | trigger หรือ RPC ตั้ง matched/finished | fallback ไม่ใช่ consensus |
+| 6 | rooms UPDATE แจ้ง client | โหลดเมนูและเปิด Match |
+| 7 | logDailyMeal ตรวจ auth แล้วเขียนมื้อ | user_id ใช้ผู้ใช้ที่ auth ยืนยัน |
+| 8 | getDailyLogs กรอง logged_at | local midnight <= timestamp < next midnight |
+
+## Realtime ที่ใช้จริง
+
+Channel หลัก room_${room.id} รับ UPDATE rooms และเหตุการณ์ participants; Broadcast ชื่อ hype_alert, friend_liked_dish, reaction
+
+Channel resolve_swipes_${room.id} ติดตาม swipes เพื่อเรียก resolve อีกครั้งเมื่อรอเพื่อน
+
+ไม่พบ track()/Presence ใน flow ปัจจุบัน รายชื่อ participant ไม่เท่ากับคนออนไลน์จริง ไม่มีหลักฐานเสียงเอฟเฟกต์หรือ broadcast match_found
+
+## สิทธิ์และข้อจำกัด
+
+Migration ระบุ ownership สำหรับมื้อ/เนื้อหาและบทบาท Admin; Storage เปิดอ่านและกำหนด upload ให้ authenticated ผล query เดิมยืนยัน Guest ไม่เห็น admin rows หลังแก้ permission lookup
+
+ห้อง/สมาชิก/โหวต Guest ยังมีสิทธิ์เปิดกว้างเดิม ไม่อ้างว่าทุก API จำกัด membership/Host รหัสห้องไม่แทน authorization งานนี้ไม่เปลี่ยน Guest หรือ RLS
+
+## Source อ้างอิง
+
+- [API](../lib/api.ts), [Match](../app/%28tabs%29/index.tsx), [SwipeCard](../components/SwipeCard.tsx)
+- [วันบันทึกมื้อ](../lib/mealDate.ts), [migrations](../supabase/migrations)
+- [ผลทดสอบ](TEST_REPORT.md)

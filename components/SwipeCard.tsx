@@ -3,32 +3,46 @@ import {
   StyleSheet,
   Animated,
   PanResponder,
-  Dimensions,
   Image,
   TouchableOpacity,
   Easing,
+  useWindowDimensions,
 } from 'react-native';
 import { platformShadow } from '@/lib/platformShadow';
 import { Text, View } from '@/components/Themed';
 import { Menu } from '@/lib/types';
 import { feedback } from '@/lib/feedback';
 import { getEcoTier } from '@/lib/sustainability';
+import { getMenuName, useLanguage } from '@/lib/language';
 
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
-const CARD_HEIGHT = Math.min(470, Math.max(400, SCREEN_HEIGHT * 0.61));
-const CARD_IMAGE_HEIGHT = Math.round(CARD_HEIGHT * 0.69);
-const SWIPE_THRESHOLD = SCREEN_WIDTH * 0.28;
 const SWIPE_UP_THRESHOLD = -90;
 
 interface SwipeCardProps {
   menu: Menu;
-  onSwipe: (action: 'pass' | 'like' | 'super_like') => void;
+  onSwipe: (action: 'pass' | 'like' | 'super_like') => Promise<boolean>;
   onOpenNutrition: (menu: Menu) => void;
 }
 
 export default function SwipeCard({ menu, onSwipe, onOpenNutrition }: SwipeCardProps) {
+  const { width, height } = useWindowDimensions();
+  const cardHeight = Math.min(470, Math.max(400, height * 0.61));
+  const widthRef = useRef(width);
+  widthRef.current = width;
+  const { language } = useLanguage();
   const ecoTier = getEcoTier(menu.carbon_kg_co2e ?? 2.5);
   const pan = useRef(new Animated.ValueXY()).current;
+
+  const submitAnimatedSwipe = async (action: 'pass' | 'like' | 'super_like') => {
+    const saved = await onSwipe(action);
+    if (!saved) {
+      Animated.spring(pan, {
+        toValue: { x: 0, y: 0 },
+        friction: 6,
+        tension: 40,
+        useNativeDriver: false,
+      }).start();
+    }
+  };
 
   // Multi-image state & helpers
   const [imageIndex, setImageIndex] = useState(0);
@@ -67,7 +81,10 @@ export default function SwipeCard({ menu, onSwipe, onOpenNutrition }: SwipeCardP
 
   const panResponder = useRef(
     PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponderCapture: (_, gestureState) => {
+        return Math.abs(gestureState.dx) > 8 || Math.abs(gestureState.dy) > 8;
+      },
       onMoveShouldSetPanResponder: (_, gestureState) => {
         return Math.abs(gestureState.dx) > 8 || Math.abs(gestureState.dy) > 8;
       },
@@ -83,27 +100,27 @@ export default function SwipeCard({ menu, onSwipe, onOpenNutrition }: SwipeCardP
             duration: 280,
             easing: Easing.out(Easing.cubic),
             useNativeDriver: false,
-          }).start(() => onSwipe('super_like'));
+          }).start(() => { void submitAnimatedSwipe('super_like'); });
         }
         // Swipe Right (Like)
-        else if (gestureState.dx > SWIPE_THRESHOLD) {
+        else if (gestureState.dx > widthRef.current * 0.28) {
           feedback.medium();
           Animated.timing(pan, {
-            toValue: { x: SCREEN_WIDTH + 120, y: gestureState.dy },
+            toValue: { x: widthRef.current + 120, y: gestureState.dy },
             duration: 280,
             easing: Easing.out(Easing.cubic),
             useNativeDriver: false,
-          }).start(() => onSwipe('like'));
+          }).start(() => { void submitAnimatedSwipe('like'); });
         }
         // Swipe Left (Pass)
-        else if (gestureState.dx < -SWIPE_THRESHOLD) {
+        else if (gestureState.dx < -widthRef.current * 0.28) {
           feedback.light();
           Animated.timing(pan, {
-            toValue: { x: -SCREEN_WIDTH - 120, y: gestureState.dy },
+            toValue: { x: -widthRef.current - 120, y: gestureState.dy },
             duration: 280,
             easing: Easing.out(Easing.cubic),
             useNativeDriver: false,
-          }).start(() => onSwipe('pass'));
+          }).start(() => { void submitAnimatedSwipe('pass'); });
         }
         // Return to center
         else {
@@ -119,7 +136,7 @@ export default function SwipeCard({ menu, onSwipe, onOpenNutrition }: SwipeCardP
   ).current;
 
   const rotate = pan.x.interpolate({
-    inputRange: [-SCREEN_WIDTH, 0, SCREEN_WIDTH],
+    inputRange: [-width, 0, width],
     outputRange: ['-14deg', '0deg', '14deg'],
   });
 
@@ -127,6 +144,7 @@ export default function SwipeCard({ menu, onSwipe, onOpenNutrition }: SwipeCardP
     <Animated.View
       style={[
         styles.cardContainer,
+        { width: Math.min(width - 36, 420), minHeight: cardHeight },
         {
           transform: [
             { translateX: pan.x },
@@ -138,7 +156,7 @@ export default function SwipeCard({ menu, onSwipe, onOpenNutrition }: SwipeCardP
       {...panResponder.panHandlers}
     >
       {/* Dish Image */}
-      <View style={styles.imageWrapper}>
+      <View style={[styles.imageWrapper, { height: Math.round(cardHeight * 0.6) }]}>
         <Image
           source={{
             uri: activeImage,
@@ -196,19 +214,23 @@ export default function SwipeCard({ menu, onSwipe, onOpenNutrition }: SwipeCardP
 
       {/* Dish Info */}
       <View style={styles.infoWrapper}>
-        <View style={styles.titleRow}>
+        <View style={[styles.titleRow, width < 360 && { flexDirection: 'column', gap: 8 }]}>
           <View style={styles.titleCol}>
-            <Text style={styles.nameTh} numberOfLines={1}>
-              {menu.name_th}
+            <Text style={styles.nameTh} numberOfLines={2} translate={false}>
+              {getMenuName(menu, language)}
             </Text>
-            {menu.name_en ? (
-              <Text style={styles.nameEn} numberOfLines={1}>
+            {language === 'en' && menu.name_th ? (
+              <Text style={styles.nameEn} numberOfLines={1} translate={false}>
+                {menu.name_th}
+              </Text>
+            ) : language === 'th' && menu.name_en ? (
+              <Text style={styles.nameEn} numberOfLines={1} translate={false}>
                 {menu.name_en}
               </Text>
             ) : null}
           </View>
           <TouchableOpacity
-            style={styles.infoButton}
+            style={[styles.infoButton, { alignSelf: 'flex-start' }]}
             onPress={() => onOpenNutrition(menu)}
             activeOpacity={0.7}
           >
@@ -241,9 +263,7 @@ export default function SwipeCard({ menu, onSwipe, onOpenNutrition }: SwipeCardP
 
 const styles = StyleSheet.create({
   cardContainer: {
-    width: SCREEN_WIDTH - 36,
     maxWidth: 420,
-    height: CARD_HEIGHT,
     backgroundColor: '#FFFEFC',
     borderRadius: 26,
     elevation: 8,
@@ -255,7 +275,6 @@ const styles = StyleSheet.create({
   },
   imageWrapper: {
     width: '100%',
-    height: CARD_IMAGE_HEIGHT,
     backgroundColor: '#F5EEE6',
     position: 'relative',
   },
@@ -267,31 +286,33 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 12,
     left: 12,
+    right: 12,
     flexDirection: 'row',
-    gap: 8,
+    flexWrap: 'wrap',
+    gap: 6,
     backgroundColor: 'transparent',
   },
   calBadge: {
     backgroundColor: 'rgba(26, 28, 36, 0.85)',
-    paddingHorizontal: 12,
+    paddingHorizontal: 8,
     paddingVertical: 5,
     borderRadius: 8,
   },
   calBadgeText: {
     color: '#FFFEFC',
     fontWeight: '700',
-    fontSize: 13,
+    fontSize: 11,
   },
   proteinBadge: {
     backgroundColor: 'rgba(15, 118, 110, 0.9)',
-    paddingHorizontal: 12,
+    paddingHorizontal: 8,
     paddingVertical: 5,
     borderRadius: 8,
   },
   proteinBadgeText: {
     color: '#FFFEFC',
     fontWeight: '700',
-    fontSize: 13,
+    fontSize: 11,
   },
   ecoBadge: {
     paddingHorizontal: 10,
@@ -309,6 +330,7 @@ const styles = StyleSheet.create({
     padding: 18,
     backgroundColor: '#FFFEFC',
     flex: 1,
+    gap: 12,
     justifyContent: 'space-between',
   },
   titleRow: {

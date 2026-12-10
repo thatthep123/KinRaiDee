@@ -1,3 +1,5 @@
+import { confirmInBrowser, showAlert } from '@/lib/alerts';
+import { getMenuName, useLanguage } from '@/lib/language';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   StyleSheet,
@@ -5,14 +7,12 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Modal,
-  TextInput,
-  Alert,
   Image,
   Dimensions,
   Platform,
 } from 'react-native';
 import { platformShadow } from '@/lib/platformShadow';
-import { Text, View } from '@/components/Themed';
+import { Text, TextInput, View } from '@/components/Themed';
 import { Menu, Deck } from '@/lib/types';
 import {
   fetchAllMenusAdmin,
@@ -78,6 +78,7 @@ const CATEGORY_INFO_MAP: Record<string, { label: string; icon: string }> = {
 };
 
 export default function AdminScreen() {
+  const { language } = useLanguage();
   // 1. Check if Admin is enabled
   const isAdminEnabled = ADMIN_CONFIG.ENABLE_ADMIN;
 
@@ -169,7 +170,7 @@ export default function AdminScreen() {
       setDecks(fetchedDecks);
     } catch (err: any) {
       console.error('Error loading admin data:', err);
-      Alert.alert('ข้อผิดพลาด', err?.message || 'ไม่สามารถโหลดข้อมูลได้');
+      showAlert('ข้อผิดพลาด', err?.message || 'ไม่สามารถโหลดข้อมูลได้');
     } finally {
       setLoading(false);
     }
@@ -186,14 +187,14 @@ export default function AdminScreen() {
   const handlePickImages = async () => {
     feedback.selection();
     if (menuImageUrls.length >= 6) {
-      Alert.alert('ครบจำนวนแล้ว', 'สามารถเพิ่มรูปได้สูงสุด 6 รูปต่อหนึ่งเมนู');
+      showAlert('ครบจำนวนแล้ว', 'สามารถเพิ่มรูปได้สูงสุด 6 รูปต่อหนึ่งเมนู');
       return;
     }
 
     try {
       const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!permissionResult.granted) {
-        Alert.alert('สิทธิ์การเข้าถึง', 'กรุณาอนุญาตให้แอปเข้าถึงคลังรูปภาพเพื่อเลือกรูปอาหาร');
+        showAlert('สิทธิ์การเข้าถึง', 'กรุณาอนุญาตให้แอปเข้าถึงคลังรูปภาพเพื่อเลือกรูปอาหาร');
         return;
       }
 
@@ -211,11 +212,11 @@ export default function AdminScreen() {
         const uploadedUrls = await uploadDishImages(uris);
         setMenuImageUrls((prev) => [...prev, ...uploadedUrls].slice(0, 6));
         feedback.success();
-        Alert.alert('สำเร็จ', `อัปโหลด ${uploadedUrls.length} รูปภาพเรียบร้อยแล้ว`);
+        showAlert('สำเร็จ', `อัปโหลด ${uploadedUrls.length} รูปภาพเรียบร้อยแล้ว`);
       }
     } catch (err: any) {
       console.error('Upload image error:', err);
-      Alert.alert('ข้อผิดพลาด', `อัปโหลดรูปไม่สำเร็จ: ${err?.message || ''}`);
+      showAlert('ข้อผิดพลาด', `อัปโหลดรูปไม่สำเร็จ: ${err?.message || ''}`);
     } finally {
       setUploadingImage(false);
     }
@@ -225,7 +226,7 @@ export default function AdminScreen() {
     const trimmed = customImageUrlInput.trim();
     if (!trimmed) return;
     if (menuImageUrls.length >= 6) {
-      Alert.alert('ครบจำนวนแล้ว', 'สามารถเพิ่มรูปได้สูงสุด 6 รูปต่อเมนู');
+      showAlert('ครบจำนวนแล้ว', 'สามารถเพิ่มรูปได้สูงสุด 6 รูปต่อเมนู');
       return;
     }
     setMenuImageUrls((prev) => [...prev, trimmed]);
@@ -308,7 +309,7 @@ export default function AdminScreen() {
 
   const handleSaveMenu = async () => {
     if (!menuNameTh.trim()) {
-      Alert.alert('กรุณากรอกข้อมูล', 'กรุณาระบุชื่ออาหาร (ภาษาไทย)');
+      showAlert('กรุณากรอกข้อมูล', 'กรุณาระบุชื่ออาหาร (ภาษาไทย)');
       return;
     }
 
@@ -334,17 +335,17 @@ export default function AdminScreen() {
         const updated = await updateMenuAdmin(editingMenu.id, payload);
         setMenus((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
         feedback.success();
-        Alert.alert('สำเร็จ', 'แก้ไขเมนูเรียบร้อยแล้ว');
+        showAlert('สำเร็จ', 'แก้ไขเมนูเรียบร้อยแล้ว');
       } else {
         const created = await createMenuAdmin(payload);
         setMenus((prev) => [created, ...prev]);
         feedback.success();
-        Alert.alert('สำเร็จ', 'เพิ่มเมนูใหม่เรียบร้อยแล้ว');
+        showAlert('สำเร็จ', 'เพิ่มเมนูใหม่เรียบร้อยแล้ว');
       }
       setMenuModalVisible(false);
     } catch (err: any) {
       console.error('Save menu error:', err);
-      Alert.alert('ข้อผิดพลาด', err?.message || 'ไม่สามารถบันทึกเมนูอาหารได้');
+      showAlert('ข้อผิดพลาด', err?.message || 'ไม่สามารถบันทึกเมนูอาหารได้');
     } finally {
       setSavingMenu(false);
     }
@@ -357,23 +358,23 @@ export default function AdminScreen() {
         await deleteMenuAdmin(menu.id);
         setMenus((prev) => prev.filter((m) => m.id !== menu.id));
         feedback.success();
-        Alert.alert('สำเร็จ', `ลบเมนู "${menu.name_th}" เรียบร้อยแล้ว`);
+        showAlert('สำเร็จ', `ลบเมนู "${getMenuName(menu, language)}" เรียบร้อยแล้ว`);
       } catch (err: any) {
         console.error('Delete menu error:', err);
-        Alert.alert('ข้อผิดพลาด', err?.message || 'ไม่สามารถลบเมนูอาหารได้');
+        showAlert('ข้อผิดพลาด', err?.message || 'ไม่สามารถลบเมนูอาหารได้');
       } finally {
         setLoading(false);
       }
     };
 
     if (Platform.OS === 'web') {
-      if (window.confirm(`ยืนยันการลบเมนู "${menu.name_th}" หรือไม่?`)) {
+      if (confirmInBrowser(`ยืนยันการลบเมนู "${getMenuName(menu, language)}" หรือไม่?`)) {
         doDelete();
       }
     } else {
-      Alert.alert(
+      showAlert(
         'ยืนยันการลบ',
-        `คุณแน่ใจหรือไม่ว่าต้องการลบเมนู "${menu.name_th}"?`,
+        `คุณแน่ใจหรือไม่ว่าต้องการลบเมนู "${getMenuName(menu, language)}"?`,
         [
           { text: 'ยกเลิก', style: 'cancel' },
           { text: 'ลบข้อมูล', style: 'destructive', onPress: doDelete },
@@ -447,7 +448,7 @@ export default function AdminScreen() {
 
   const handleSaveDeck = async () => {
     if (!deckTitle.trim()) {
-      Alert.alert('กรุณากรอกข้อมูล', 'กรุณาระบุชื่อสำรับอาหาร');
+      showAlert('กรุณากรอกข้อมูล', 'กรุณาระบุชื่อสำรับอาหาร');
       return;
     }
 
@@ -466,7 +467,7 @@ export default function AdminScreen() {
           selectedDeckMenuIds
         );
         feedback.success();
-        Alert.alert('สำเร็จ', 'อัปเดตสำรับเรียบร้อยแล้ว');
+        showAlert('สำเร็จ', 'อัปเดตสำรับเรียบร้อยแล้ว');
       } else {
         await createDeckAdmin(
           {
@@ -478,13 +479,13 @@ export default function AdminScreen() {
           selectedDeckMenuIds
         );
         feedback.success();
-        Alert.alert('สำเร็จ', 'สร้างสำรับใหม่เรียบร้อยแล้ว');
+        showAlert('สำเร็จ', 'สร้างสำรับใหม่เรียบร้อยแล้ว');
       }
       setDeckModalVisible(false);
       loadData();
     } catch (err: any) {
       console.error('Save deck error:', err);
-      Alert.alert('ข้อผิดพลาด', err?.message || 'ไม่สามารถบันทึกสำรับได้');
+      showAlert('ข้อผิดพลาด', err?.message || 'ไม่สามารถบันทึกสำรับได้');
     } finally {
       setSavingDeck(false);
     }
@@ -497,21 +498,21 @@ export default function AdminScreen() {
         await deleteDeckAdmin(deck.id);
         setDecks((prev) => prev.filter((d) => d.id !== deck.id));
         feedback.success();
-        Alert.alert('สำเร็จ', `ลบสำรับ "${deck.title}" เรียบร้อยแล้ว`);
+        showAlert('สำเร็จ', `ลบสำรับ "${deck.title}" เรียบร้อยแล้ว`);
       } catch (err: any) {
         console.error('Delete deck error:', err);
-        Alert.alert('ข้อผิดพลาด', err?.message || 'ไม่สามารถลบสำรับได้');
+        showAlert('ข้อผิดพลาด', err?.message || 'ไม่สามารถลบสำรับได้');
       } finally {
         setLoading(false);
       }
     };
 
     if (Platform.OS === 'web') {
-      if (window.confirm(`ยืนยันการลบสำรับ "${deck.title}" หรือไม่?`)) {
+      if (confirmInBrowser(`ยืนยันการลบสำรับ "${deck.title}" หรือไม่?`)) {
         doDelete();
       }
     } else {
-      Alert.alert(
+      showAlert(
         'ยืนยันการลบสำรับ',
         `คุณแน่ใจหรือไม่ว่าต้องการลบสำรับ "${deck.title}"?`,
         [
@@ -754,10 +755,7 @@ export default function AdminScreen() {
                       ) : null}
                     </View>
                     <View style={styles.dishInfo}>
-                      <Text style={styles.dishNameTh}>{menu.name_th}</Text>
-                      {menu.name_en ? (
-                        <Text style={styles.dishNameEn}>{menu.name_en}</Text>
-                      ) : null}
+                      <Text style={styles.dishNameTh} translate={false}>{getMenuName(menu, language)}</Text>
                       <View style={styles.tagChipsRow}>
                         <View style={styles.categoryBadge}>
                           <Text style={styles.categoryBadgeText}>{menu.category || 'general'}</Text>
@@ -833,7 +831,7 @@ export default function AdminScreen() {
               <View key={deck.id} style={styles.itemCard}>
                 <View style={styles.deckInfoBlock}>
                   <View style={styles.deckHeaderRow}>
-                    <Text style={styles.deckTitle}>{deck.title}</Text>
+                    <Text style={styles.deckTitle} translate={false}>{deck.title}</Text>
                     <View
                       style={[
                         styles.deckPublicBadge,
@@ -848,7 +846,7 @@ export default function AdminScreen() {
 
                   <Text style={styles.deckCodeText}>รหัสสำรับ: {deck.deck_code}</Text>
                   {deck.description ? (
-                    <Text style={styles.deckDescText}>{deck.description}</Text>
+                    <Text style={styles.deckDescText} translate={false}>{deck.description}</Text>
                   ) : null}
                   <Text style={styles.deckCountText}>
                     📦 จำนวนอาหารในสำรับ: {deck.dish_count ?? 0} เมนู
@@ -1287,7 +1285,7 @@ export default function AdminScreen() {
                           )}
                           <View style={{ flex: 1, backgroundColor: 'transparent' }}>
                             <Text style={styles.selectedPreviewName} numberOfLines={1}>
-                              {menu.name_th}
+                              <Text translate={false}>{getMenuName(menu, language)}</Text>
                             </Text>
                             <Text style={styles.selectedPreviewCategory}>
                               {menu.category || 'general'}
@@ -1541,7 +1539,7 @@ export default function AdminScreen() {
                         ]}
                         numberOfLines={1}
                       >
-                        {menu.name_th}
+                        <Text translate={false}>{getMenuName(menu, language)}</Text>
                       </Text>
                       {menu.name_en ? (
                         <Text style={styles.deckMenuItemNameEn} numberOfLines={1}>

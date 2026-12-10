@@ -1,73 +1,46 @@
-# 🏆 KinRaiDee - การตอบโจทย์เกณฑ์การประเมินผลโครงการ (Assessment Criteria Mapping)
+# KinRaiDee: หลักฐานตามเกณฑ์ 45 คะแนน
 
-เอกสารฉบับนี้จัดทำขึ้นเพื่อแสดงหลักฐานความสอดคล้องของแอปพลิเคชัน **KinRaiDee (กินไรดี)** กับเกณฑ์การให้คะแนนทั้ง 7 มิติ รวม 45 คะแนนเต็ม
+> อัปเดตหลังทดสอบ 13 ต.ค. 2569: สร้าง Android APK preview สำเร็จแล้ว และตรวจ Re-roll/จบรอบไม่มีผู้ชนะกับสอง client ผ่าน รายงานเก่าด้านล่างต้องอ่านคู่กับ [ผลรอบล่าสุด](../output/qa-20261013/demo-retest.md) และ [สถานะ Release](RELEASE.md) การติดตั้ง/gesture บนโทรศัพท์จริงยังไม่ยืนยัน
 
----
+ทัตเทพ ยาวุฒิ 672110021 | 13 ต.ค. 2569
 
-### เกณฑ์ที่ 1: Problem Analysis and Requirement Gathering (5 คะแนน)
-* **การระบุผู้ใช้ (Target Persona):** นักศึกษา, พนักงานออฟฟิศ, และกลุ่มเพื่อนที่ต้องตัดสินใจเรื่องอาหารร่วมกันทุกวัน
-* **ปัญหาที่ชัดเจน (Clear Pain Point):** 
-  * ภาวะเหนื่อยล้าในการตัดสินใจ (Decision Fatigue) จากคำถาม "เที่ยงนี้กินอะไรดี?"
-  * ความเกรงใจในกลุ่มจนไม่มีใครกล้าฟันธง
-  * ข้อจำกัดทางอาหาร (Dietary Restrictions & Allergies) ที่มักตกหล่นเวลาสั่งอาหารรวม
-  * ขาดการรับรู้เรื่องผลกระทบต่อสิ่งแวดล้อม (Carbon Footprint) และปัญหาขยะอาหาร (Food Waste) ที่มักสั่งเกินพอดีจนเหลือทิ้ง
-* **วัตถุประสงค์ (Objectives):** สร้างกระบวนการตัดสินใจที่รวดเร็ว สนุกสนาน เคารพข้อจำกัดของทุกคน ช่วยบันทึกสุขภาพ และส่งเสริมพฤติกรรมการบริโภคที่ยั่งยืน (Sustainable Eating: Zero Food Waste & Low Carbon)
+น้ำหนักตามหน้า 3 ของ 954450 plan.pdf ที่ผู้จัดทำให้มา เป็นการจัดหลักฐาน ไม่ใช่คะแนนรับรองจากอาจารย์
 
----
+| เกณฑ์ | เต็ม | สิ่งที่มีจริงและหลักฐาน | สิ่งที่ขาด |
+|---|---:|---|---|
+| Problem Analysis / Requirement | 5 | ปัญหา ผู้ใช้ FR และเกณฑ์ตรวจรับใน [PROJECT_SPEC](PROJECT_SPEC.md) | ไม่มีผลสำรวจ/สัมภาษณ์จริงแนบ |
+| System Design / Planning | 10 | architecture, ERD, lifecycle, กติกา, migrations ใน [SYSTEM_DESIGN](SYSTEM_DESIGN.md) และ [ใบงานต้นทุน](../output/pdf/KinRaiDee_Cost_Estimation_672110021.pdf) | แผนเวลาเป็นประมาณการ ไม่ใช่ timesheet |
+| UI/UX | 10 | สี โลโก้ IBM Plex Sans Thai TH/EN และ error/empty states; ภาพใน [TEST_REPORT](TEST_REPORT.md) | native gesture, accessibility และผลผู้ใช้จริง |
+| Functionality | 5 | สอง client เข้าห้อง/Match และ 1 มื้อจริง: TC-01/04/05/07 | CRUD, re-roll, Maps และกรณีผิดปกติยังไม่ครบ |
+| Low-Code/No-Code | 5 | Auth, PostgREST, Realtime, Storage, trigger/RPC และ reusable components | ต้องอธิบายส่วนที่เขียนเอง ไม่เรียกทั้งหมดว่า No-Code |
+| Testing / QA | 5 | [รายงานและ regression](TEST_REPORT.md), ภาพและการแก้บั๊กเดิม | ไม่มีสามคน simultaneous race test/เน็ตหลุดจริง |
+| Deployment / Release | 5 | Backend เคยใช้จริงและEAS preview build สำเร็จและมี APK ใน RELEASE | ต้องผลติดตั้ง/เปิดบน Android จริง |
 
-### เกณฑ์ที่ 2: System Design and Planning (10 คะแนน)
-* **สถาปัตยกรรมระบบ (Application Architecture):** แบ่งเป็น Client Tier (Expo React Native) และ Backend Tier (Supabase BaaS) เชื่อมต่อด้วย RESTful API และ WebSockets
-* **โครงสร้างฐานข้อมูล (Database Structure):** 
-  * ออกแบบแบบ Relational Database ครอบคลุม 6 ตารางหลัก (`rooms`, `participants`, `menus`, `swipes`, `decks`, `users_daily_logs`)
-  * มีฟิลด์รองรับ Carbon Footprint (`carbon_kg_co2e`), Zero Waste Flag (`is_zero_waste`), และขยะอาหารที่ป้องกันได้ (`saved_food_waste_g`)
-* **เอกสารประกอบการออกแบบ (Planning Documents):** 
-  * มี [PROJECT_SPEC.md](./PROJECT_SPEC.md) สำหรับ Functional Requirements
-  * มี [SYSTEM_DESIGN.md](./SYSTEM_DESIGN.md) สำหรับ State Machine และ Data Flow
-  * มี Schema Migration SQL ในโฟลเดอร์ `supabase/migrations`
+## อธิบาย Low-Code อย่างตรงไปตรงมา
 
----
+- Auth ใช้บริการสำเร็จรูป แต่ AuthModal และ flow บันทึกเขียนเอง
+- PostgREST ลดงาน REST server; schema/filter/สิทธิ์ยังออกแบบเอง
+- Realtime ลดงาน websocket infrastructure; payload และ UI เขียนเอง
+- Storage ใช้บริการเก็บไฟล์; picker/upload/error handling เขียนเอง
+- trigger/RPC เป็น automation ที่เขียน SQL ไม่ใช่ visual no-code workflow
+- SwipeCard, NutritionModal, AuthModal, LanguageSwitcher และ utilities นำกลับมาใช้ได้
+- ใช้ AI ช่วยเขียนโค้ดไม่ใช่หลักฐานได้คะแนน No-Code โดยอัตโนมัติ
 
-### เกณฑ์ที่ 3: User Interface and User Experience (UI/UX) Design (10 คะแนน)
-* **ความง่ายในการใช้งาน (User-Friendly):** ไม่บังคับลงทะเบียน (Guest Quick-Join ด้วยรหัส 6 หลัก) ใช้งานง่ายเวลาหิว
-* **เอกลักษณ์และการมองเห็น (Aesthetics & Consistency):** 
-  * ใช้ธีมสี **Warm Appetite** (Tangerine Orange `#FF6B35` + Warm Milk `#FFF8F0` + Dark Charcoal `#2B2D42`) ผสานกับ Green Eco Accent (`#16A34A`)
-  * ป้ายกำกับ Eco-Badge แสดงระดับคาร์บอน (🟢/🟡/🔴) ชัดเจนทุกการ์ด
-  * แอนิเมชันปัดการ์ดแบบลื่นไหล (Smooth Gesture Cards with Reanimated)
-* **การเข้าถึงและการตอบสนอง (Accessibility & Feedback):**
-  * มีระบบสั่น Haptic Feedback ทุกครั้งที่ปัดการ์ด และสั่นสะเทือนเมื่อเกิด Match
-  * เอฟเฟกต์พลุกระดาษ Confetti ฉลองความสำเร็จเมื่อได้เมนูร่วมกัน
-  * แดชบอร์ดสรุปผลกระทบสิ่งแวดล้อมและวงแหวนโภชนาการสีสันชัดเจนและอ่านง่าย
+## ข้อความที่ปรับจากเอกสารเดิม
 
----
+| เดิม | ข้อความที่รองรับได้ |
+|---|---|
+| สแกน QR เข้าห้อง | ใช้รหัสห้อง; ไม่พบ QR scanner ใน flow ที่ตรวจ |
+| Presence ตรวจ online/Ready | ใช้ participants และ DB events ไม่อ้างว่าเป็นคนออนไลน์ |
+| เสียง Sound Effect | มี animation/reaction; ไม่มีเสียงที่ยืนยัน |
+| Neutral Auto-fill | ผลว่างไม่เพิ่มอาหารที่ห้ามกลับมา |
+| Swipe ใช้ Reanimated | SwipeCard ใช้ Animated/PanResponder |
+| ทดสอบสามคนพร้อมกันแล้ว | สองแท็บใช้งานปกติ; race test ยังไม่ทำ |
+| ลดขยะ/คาร์บอนได้จริง | ค่าประมาณ ไม่ใช่การวัดผลจริง |
+| มี EAS จึง release แล้ว | ต้อง artifact รุ่นล่าสุดและผลติดตั้ง |
 
-### เกณฑ์ที่ 4: Application Development and Functionality (5 คะแนน)
-* **ความถูกต้องของฟังก์ชันหลัก (Core Functionality):**
-  * ระบบสร้างและเข้าร่วมห้องทำงานสมบูรณ์
-  * ระบบตัวกรอง Collaborative Veto ตัดเมนูที่ไม่ตรงเงื่อนไขออกได้จริง พร้อมตัวกรอง "🌿 รักษ์โลก (Low CO₂)"
-  * ระบบปัดการ์ดคำนวณคะแนนตามน้ำหนัก (Pass=0, Like=1, Super Like=2) ถูกต้อง
-  * ระบบบันทึกโภชนาการประจำวันคำนวณผลรวมแคลอรี่และโปรตีนสะสมได้แม่นยำ
-  * ระบบติดตามความยั่งยืน (Sustainability Tracker): บันทึกคำมั่นสัญญา Zero Waste Plate ป้องกันขยะอาหาร (~160-220g) และประเมินก๊าซเรือนกระจกสะสมเทียบเท่าระยะทางขับรถยนต์จริง
+## บทบาททีมจำลองและข้อสรุป
 
----
+มินเน้นเดโมครบเส้นทาง; ฟ้าเน้นความชัดและมือถือ; นนท์เน้น requirement ตรง implementation; เจเน้นกติกา/สิทธิ์; แพรต้องการหลักฐาน; อิงไม่รับรองผลสิ่งแวดล้อมที่ไม่ได้วัด
 
-### เกณฑ์ที่ 5: Use of Low-Code/No-Code Features (5 คะแนน)
-* **การใช้ประโยชน์จาก Platform Components:**
-  * ใช้ **Supabase Realtime Broadcast & Presence** แทนการเขียนเซิร์ฟเวอร์ Socket.io หรือ WebSockets เอง
-  * ใช้ **Supabase PostgreSQL Database Functions & Triggers** (`fn_check_room_match`) ในการตรวจจับผู้ชนะในระดับ Database Engine แบบ Low-Code Automation
-  * ใช้ **Supabase Storage** จัดเก็บรูปภาพเมนูอาหารและรูปสำรับการ์ด
-  * ใช้โมดูลมาตรฐานของ Expo (Expo Haptics, Expo AV, Expo Clipboard, Expo Sharing) เป็น Reusable Modules
-
----
-
-### เกณฑ์ที่ 6: Testing and Quality Assurance (5 คะแนน)
-* **แผนและการทดสอบระบบ (Testing Evidence):**
-  * **Unit Test:** ทดสอบฟังก์ชันคำนวณคะแนนโหวต และฟังก์ชันรวมข้อจำกัด (Veto Aggregation Algorithm)
-  * **Concurrency Testing:** ทดสอบจำลองผู้ใช้ 3 คนในห้องเดียวกัน ส่งคะแนนปัดการ์ดพร้อมๆ กัน เพื่อตรวจสอบว่า Trigger ทำงานถูกต้องและไม่มีปัญหา Race Condition
-  * **Fallback Testing:** ทดสอบกรณีตั้งข้อจำกัดจนเมนูหมด เพื่อดูว่าระบบ Neutral Auto-Fill ดึงเมนูกลางมาทดแทนได้ถูกต้องหรือไม่
-
----
-
-### เกณฑ์ที่ 7: Deployment and Release (5 คะแนน)
-* **การเผยแพร่และติดตั้ง (Deployment Accessibility):**
-  * **Cloud Database:** ระบบฐานข้อมูลโฮสต์บน Supabase Cloud พร้อมใช้งานได้ตลอด 24 ชั่วโมง
-  * **Multi-Platform Access:** รองรับการสร้าง Build ด้วย Expo EAS (Android APK) และการเปิดทดสอบผ่าน Expo Web บนเว็บบราวเซอร์ ช่วยให้ผู้ประเมินสามารถคลิกลิงก์ทดสอบได้ทันทีโดยไม่ต้องติดตั้งแอปลงเครื่อง
+ข้อเห็นต่าง: เดโมหลักที่มีหลักฐานเพียงพอแสดงแนวคิด แต่ยังไม่พอรับรอง native/concurrency/security ทั้งระบบ จึงนำเสนอผลที่มีพร้อมข้อจำกัด

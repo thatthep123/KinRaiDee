@@ -1,10 +1,12 @@
 import { useFonts } from 'expo-font';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
+import { AppState, Platform } from 'react-native';
 import 'react-native-reanimated';
 
-import { useColorScheme } from '@/components/useColorScheme';
+import { supabase } from '@/lib/supabase';
+import { LanguageProvider, useLanguage } from '@/lib/language';
 
 export {
   // Catch any errors thrown by the Layout component.
@@ -32,24 +34,31 @@ export default function RootLayout() {
     if (error) throw error;
   }, [error]);
 
-  useEffect(() => {
-    if (loaded) {
-      SplashScreen.hideAsync();
-    }
-  }, [loaded]);
-
-  if (!loaded) {
-    return null;
-  }
-
-  return <RootLayoutNav />;
+  return <LanguageProvider><RootLayoutNav fontsLoaded={loaded} /></LanguageProvider>;
 }
 
-function RootLayoutNav() {
-  const colorScheme = useColorScheme();
+function RootLayoutNav({ fontsLoaded }: { fontsLoaded: boolean }) {
+  const { ready: languageReady } = useLanguage();
+
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const updateRefresh = (state: string) => {
+      if (state === 'active') void supabase.auth.startAutoRefresh();
+      else void supabase.auth.stopAutoRefresh();
+    };
+    updateRefresh(AppState.currentState);
+    const subscription = AppState.addEventListener('change', updateRefresh);
+    return () => { subscription.remove(); void supabase.auth.stopAutoRefresh(); };
+  }, []);
+
+  useEffect(() => {
+    if (fontsLoaded && languageReady) void SplashScreen.hideAsync();
+  }, [fontsLoaded, languageReady]);
+
+  if (!fontsLoaded || !languageReady) return null;
 
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+    <ThemeProvider value={DefaultTheme}>
       <Stack>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="modal" options={{ presentation: 'modal' }} />

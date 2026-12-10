@@ -3,14 +3,13 @@ import {
   StyleSheet,
   Modal,
   TouchableOpacity,
-  TextInput,
   ActivityIndicator,
   Dimensions,
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
 import { platformShadow } from '@/lib/platformShadow';
-import { Text, View } from '@/components/Themed';
+import { Text, TextInput, View } from '@/components/Themed';
 import { signInWithEmail, signUpWithEmail } from '@/lib/api';
 import { feedback } from '@/lib/feedback';
 

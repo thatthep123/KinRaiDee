@@ -1,6 +1,7 @@
 import { supabase } from './supabase';
 import { Menu, Room, Participant, DailyLog, RoomStatus, Deck, CustomDishInput } from './types';
 import { estimateDishCarbon } from './sustainability';
+import { getMealDay } from './mealDate';
 
 // Utility to generate 6-character room code like KIN482
 export function generateRoomCode(): string {
@@ -164,14 +165,14 @@ export async function getFilteredMenusForRoom(roomId: string, deckId?: string | 
     allMenus = await getDeckMenus(targetDeckId);
   }
 
-  if (allMenus.length === 0) {
+  if (!targetDeckId) {
     const { data, error } = await supabase.from('menus').select('*');
     if (error || !data) throw error || new Error('Failed to fetch menus');
     allMenus = data;
   }
 
   // 3. Apply Collaborative Veto logic
-  let filtered = allMenus.filter(menu => {
+  const filtered = allMenus.filter(menu => {
     const tags = menu.tags || [];
 
     if (allVetos.has('no_spicy') && tags.includes('spicy')) return false;
@@ -186,17 +187,7 @@ export async function getFilteredMenusForRoom(roomId: string, deckId?: string | 
     return true;
   });
 
-  // 4. Neutral Dishes Auto-Fill if too few dishes
-  if (filtered.length < 5) {
-    const neutralDishes = allMenus.filter(m => m.is_neutral_dish && !filtered.some(f => f.id === m.id));
-    filtered = [...filtered, ...neutralDishes];
-  }
-
-  // Fallback to all menus if somehow 0
-  if (filtered.length === 0) {
-    filtered = allMenus;
-  }
-
+  // An empty result must not reintroduce dishes excluded by dietary preferences.
   return filtered;
 }
 
@@ -230,17 +221,21 @@ export async function submitSwipe(
 // 8. Re-roll Room
 export async function rerollRoom(roomId: string): Promise<void> {
   // Clear old swipes for this room
-  await supabase.from('swipes').delete().eq('room_id', roomId);
+  const { error: deleteError } = await supabase.from('swipes').delete().eq('room_id', roomId);
+  if (deleteError) throw deleteError;
 
   // Set status back to swiping
-  await supabase
+  const { error: updateError } = await supabase
     .from('rooms')
     .update({
       status: 'swiping',
       matched_menu_id: null,
       updated_at: new Date().toISOString(),
     })
-    .eq('id', roomId);
+    .eq('id', roomId)
+    .select('id')
+    .single();
+  if (updateError) throw updateError;
 }
 
 // 9. Fetch Matched Menu
@@ -280,6 +275,7 @@ export async function logDailyMeal(
       user_identifier: user.id,
       user_id: user.id,
       menu_id: menuId,
+      log_date: getMealDay().date,
       extra_calories: extraCalories,
       total_calories: totalCalories,
       total_protein_g: protein,
@@ -300,7 +296,7 @@ export async function logDailyMeal(
 
 // 11. Fetch Today's Logs for user
 export async function getDailyLogs(userIdentifier?: string): Promise<DailyLog[]> {
-  const today = new Date().toISOString().split('T')[0];
+  const today = getMealDay();
 
   const { data: { user } } = await supabase.auth.getUser();
   const effectiveIdentifier = user?.id || userIdentifier;
@@ -310,12 +306,12 @@ export async function getDailyLogs(userIdentifier?: string): Promise<DailyLog[]>
     .from('users_daily_logs')
     .select('*, menus(*)')
     .eq('user_id', effectiveIdentifier)
-    .eq('log_date', today)
+    .gte('logged_at', today.start)
+    .lt('logged_at', today.end)
     .order('logged_at', { ascending: false });
 
   if (error) {
-    console.error('Error fetching daily logs:', error);
-    return [];
+    throw error;
   }
 
   return (data || []) as DailyLog[];
@@ -328,10 +324,8 @@ export async function getPublicDecks(): Promise<Deck[]> {
     .select('*, deck_menus(count)')
     .order('created_at', { ascending: false });
 
-  if (error || !decks) {
-    console.error('Error fetching decks:', error);
-    return [];
-  }
+  if (error) throw error;
+  if (!decks) return [];
 
   return decks.map((d: any) => ({
     id: d.id,
@@ -380,7 +374,8 @@ export async function getDeckMenus(deckId: string): Promise<Menu[]> {
     .select('menu_id, menus(*)')
     .eq('deck_id', deckId);
 
-  if (error || !data) return [];
+  if (error) throw error;
+  if (!data) return [];
   return data.map((item: any) => item.menus).filter(Boolean) as Menu[];
 }
 

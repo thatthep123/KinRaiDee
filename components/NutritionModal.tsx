@@ -4,6 +4,7 @@ import { platformShadow } from '@/lib/platformShadow';
 import { Text, View } from '@/components/Themed';
 import { Menu } from '@/lib/types';
 import { getEcoTier, calculateCarbonKmEquivalent } from '@/lib/sustainability';
+import { getMenuName, useLanguage } from '@/lib/language';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -14,11 +15,11 @@ interface NutritionModalProps {
 }
 
 export default function NutritionModal({ visible, menu, onClose }: NutritionModalProps) {
-  if (!menu) return null;
-
+  const { language } = useLanguage();
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
 
   const allImages = useMemo(() => {
+    if (!menu) return [];
     if (menu.image_urls && menu.image_urls.length > 0) {
       return menu.image_urls;
     }
@@ -26,7 +27,9 @@ export default function NutritionModal({ visible, menu, onClose }: NutritionModa
       return [menu.image_url];
     }
     return [];
-  }, [menu.image_urls, menu.image_url]);
+  }, [menu?.image_urls, menu?.image_url]);
+
+  if (!menu) return null;
 
   const carbonVal = menu.carbon_kg_co2e !== undefined ? Number(menu.carbon_kg_co2e) : 2.5;
   const ecoTier = getEcoTier(carbonVal);
@@ -91,8 +94,7 @@ export default function NutritionModal({ visible, menu, onClose }: NutritionModa
             ) : null}
 
             <View style={styles.header}>
-              <Text style={styles.title}>{menu.name_th}</Text>
-              {menu.name_en && <Text style={styles.subtitle}>{menu.name_en}</Text>}
+              <Text style={styles.title} translate={false}>{getMenuName(menu, language)}</Text>
             </View>
 
             {/* Calories Highlight Card */}
@@ -109,6 +111,7 @@ export default function NutritionModal({ visible, menu, onClose }: NutritionModa
 
             {/* Detailed Macros */}
             <Text style={styles.sectionTitle}>ข้อมูลโภชนาการและสารอาหาร</Text>
+            <Text style={styles.subtitle}>ค่าต่อเมนูเป็นค่าประมาณ อาจเปลี่ยนตามสูตรและปริมาณจริง</Text>
 
             {/* Protein */}
             <View style={styles.macroItem}>
@@ -169,6 +172,7 @@ export default function NutritionModal({ visible, menu, onClose }: NutritionModa
               </View>
 
               <Text style={styles.ecoDesc}>{ecoTier.description}</Text>
+              <Text style={styles.subtitle}>ค่าคาร์บอนเป็นค่าประมาณจากประเภทอาหาร</Text>
 
               <View style={styles.ecoComparisonBox}>
                 <Text style={styles.ecoComparisonText}>

@@ -1,3 +1,4 @@
+import { showAlert } from '@/lib/alerts';
 import React, { useState, useEffect } from 'react';
 import {
   StyleSheet,
@@ -5,15 +6,13 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Modal,
-  TextInput,
-  Alert,
   Share,
   Image,
   Dimensions,
   Platform,
 } from 'react-native';
 import { platformShadow } from '@/lib/platformShadow';
-import { Text, View } from '@/components/Themed';
+import { Text, TextInput, View } from '@/components/Themed';
 import { Deck, Menu, CustomDishInput, VETO_FILTERS } from '@/lib/types';
 import {
   getPublicDecks,
@@ -24,6 +23,7 @@ import {
   getSessionUser,
 } from '@/lib/api';
 import { supabase } from '@/lib/supabase';
+import { getMenuName, useLanguage, translateText } from '@/lib/language';
 import { feedback } from '@/lib/feedback';
 import { estimateDishCarbon, getEcoTier } from '@/lib/sustainability';
 import * as ImagePicker from 'expo-image-picker';
@@ -33,8 +33,10 @@ import AuthModal from '@/components/AuthModal';
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 export default function DecksScreen() {
+  const { language } = useLanguage();
   const [decks, setDecks] = useState<Deck[]>([]);
   const [loading, setLoading] = useState(true);
+  const [deckLoadError, setDeckLoadError] = useState(false);
   const [searchCode, setSearchCode] = useState('');
   const [searching, setSearching] = useState(false);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
@@ -78,10 +80,11 @@ export default function DecksScreen() {
   const loadDecks = async () => {
     try {
       setLoading(true);
+      setDeckLoadError(false);
       const data = await getPublicDecks();
       setDecks(data);
     } catch (err) {
-      console.error(err);
+      setDeckLoadError(true);
     } finally {
       setLoading(false);
     }
@@ -104,10 +107,10 @@ export default function DecksScreen() {
       if (found) {
         setDecks([found]);
       } else {
-        Alert.alert('ไม่พบสำรับ', `ไม่พบสำรับที่มีรหัส "${searchCode.trim().toUpperCase()}"`);
+        showAlert('ไม่พบสำรับ', `ไม่พบสำรับที่มีรหัส "${searchCode.trim().toUpperCase()}"`);
       }
     } catch (err) {
-      Alert.alert('เกิดข้อผิดพลาด', 'ไม่สามารถค้นหาสำรับได้');
+      showAlert('เกิดข้อผิดพลาด', 'ไม่สามารถค้นหาสำรับได้');
     } finally {
       setSearching(false);
     }
@@ -131,8 +134,8 @@ export default function DecksScreen() {
     feedback.selection();
     try {
       await Share.share({
-        title: `สำรับอาหาร: ${deck.title}`,
-        message: `🍽️ มาสุ่มอาหารด้วยสำรับ "${deck.title}" บนแอป KinRaiDee กัน!\nใส่รหัสสำรับ: ${deck.deck_code}`,
+        title: translateText(`สำรับอาหาร: ${deck.title}`),
+        message: translateText(`🍽️ มาสุ่มอาหารด้วยสำรับ "${deck.title}" บนแอป KinRaiDee กัน!\nใส่รหัสสำรับ: ${deck.deck_code}`),
       });
     } catch (err) {
       console.error(err);
@@ -144,7 +147,7 @@ export default function DecksScreen() {
     try {
       const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!permissionResult.granted) {
-        Alert.alert('ต้องการสิทธิ์', 'กรุณาอนุญาตให้เข้าถึงรูปภาพเพื่อเลือกรูปอาหาร');
+        showAlert('ต้องการสิทธิ์', 'กรุณาอนุญาตให้เข้าถึงรูปภาพเพื่อเลือกรูปอาหาร');
         return;
       }
 
@@ -160,7 +163,7 @@ export default function DecksScreen() {
       }
     } catch (err) {
       console.error('Image picker error:', err);
-      Alert.alert('ข้อผิดพลาด', 'ไม่สามารถเปิดคลังรูปภาพได้');
+      showAlert('ข้อผิดพลาด', 'ไม่สามารถเปิดคลังรูปภาพได้');
     }
   };
 
@@ -183,7 +186,7 @@ export default function DecksScreen() {
 
   const handleAddCustomDishToList = async () => {
     if (!newDishName.trim()) {
-      Alert.alert('แจ้งเตือน', 'กรุณาระบุชื่ออาหาร');
+      showAlert('แจ้งเตือน', 'กรุณาระบุชื่ออาหาร');
       return;
     }
 
@@ -196,7 +199,7 @@ export default function DecksScreen() {
         uploadedUrl = await uploadDishImage(newDishImageUri);
       } catch (err: any) {
         console.error('Upload error:', err);
-        Alert.alert('แจ้งเตือน', 'อัปโหลดรูปไม่สำเร็จ แต่จะเพิ่มเมนูโดยไม่มีรูปแทน');
+        showAlert('แจ้งเตือน', 'อัปโหลดรูปไม่สำเร็จ แต่จะเพิ่มเมนูโดยไม่มีรูปแทน');
       } finally {
         setUploadingImage(false);
       }
@@ -227,13 +230,13 @@ export default function DecksScreen() {
 
   const handleCreateDeckSubmit = async () => {
     if (!deckTitle.trim()) {
-      Alert.alert('กรุณากรอกข้อมูล', 'กรุณาระบุชื่อสำรับอาหาร');
+      showAlert('กรุณากรอกข้อมูล', 'กรุณาระบุชื่อสำรับอาหาร');
       return;
     }
 
     const totalDishes = selectedMenuIds.length + addedCustomDishes.length;
     if (totalDishes < 2) {
-      Alert.alert('เมนูน้อยเกินไป', 'กรุณาเลือกหรือเพิ่มเมนูอาหารอย่างน้อย 2 รายการสำหรับสำรับนี้');
+      showAlert('เมนูน้อยเกินไป', 'กรุณาเลือกหรือเพิ่มเมนูอาหารอย่างน้อย 2 รายการสำหรับสำรับนี้');
       return;
     }
 
@@ -258,7 +261,7 @@ export default function DecksScreen() {
       setSelectedMenuIds([]);
       setAddedCustomDishes([]);
     } catch (err: any) {
-      Alert.alert('เกิดข้อผิดพลาด', err.message || 'ไม่สามารถสร้างสำรับได้');
+      showAlert('เกิดข้อผิดพลาด', err.message || 'ไม่สามารถสร้างสำรับได้');
     } finally {
       setIsSubmitting(false);
     }
@@ -346,7 +349,13 @@ export default function DecksScreen() {
         )}
 
         {/* Empty State */}
-        {!loading && decks.length === 0 && (
+        {!loading && deckLoadError && (
+          <View style={styles.emptyBox}>
+            <Text style={styles.emptyTitle}>โหลดสำรับไม่สำเร็จ</Text>
+            <TouchableOpacity onPress={loadDecks}><Text style={styles.refreshText}>ลองอีกครั้ง</Text></TouchableOpacity>
+          </View>
+        )}
+        {!loading && !deckLoadError && decks.length === 0 && (
           <View style={styles.emptyBox}>
             <Text style={styles.emptyEmoji}>📭</Text>
             <Text style={styles.emptyTitle}>ไม่พบสำรับอาหาร</Text>
@@ -384,10 +393,10 @@ export default function DecksScreen() {
                 </View>
               </View>
 
-              <Text style={styles.deckTitle}>{deck.title}</Text>
+              <Text style={styles.deckTitle} translate={false}>{deck.title}</Text>
               {deck.description && (
                 <Text style={styles.deckDesc} numberOfLines={2}>
-                  {deck.description}
+                  <Text translate={false}>{deck.description}</Text>
                 </Text>
               )}
 
@@ -421,7 +430,7 @@ export default function DecksScreen() {
             <View style={styles.modalHeaderRow}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.modalDeckCode}>#{selectedDeck?.deck_code}</Text>
-                <Text style={styles.modalDeckTitle}>{selectedDeck?.title}</Text>
+                <Text style={styles.modalDeckTitle} translate={false}>{selectedDeck?.title}</Text>
               </View>
               <TouchableOpacity
                 style={styles.closeBtn}
@@ -431,7 +440,7 @@ export default function DecksScreen() {
             </View>
 
             {selectedDeck?.description && (
-              <Text style={styles.modalDeckDesc}>{selectedDeck.description}</Text>
+              <Text style={styles.modalDeckDesc} translate={false}>{selectedDeck.description}</Text>
             )}
 
             <View style={styles.detailDishHeader}>
@@ -456,7 +465,7 @@ export default function DecksScreen() {
                       </View>
                     )}
                     <View style={styles.detailMenuInfo}>
-                      <Text style={styles.detailMenuName}>{menu.name_th}</Text>
+                      <Text style={styles.detailMenuName} translate={false}>{getMenuName(menu, language)}</Text>
                       <View style={styles.detailNutriRow}>
                         <Text style={styles.detailCalBadge}>🔥 {menu.calories} kcal</Text>
                         <Text style={styles.detailProteinBadge}>💪 โปรตีน {menu.protein_g}g</Text>
@@ -534,7 +543,7 @@ export default function DecksScreen() {
                       onPress={() => handleToggleSystemMenu(m.id)}>
                       <Text style={[styles.menuSelectChipText, isSelected && styles.menuSelectChipTextActive]}>
                         {isSelected ? '✓ ' : '+ '}
-                        {m.name_th}
+                        <Text translate={false}>{getMenuName(m, language)}</Text>
                       </Text>
                     </TouchableOpacity>
                   );
@@ -654,7 +663,7 @@ export default function DecksScreen() {
                   <Text style={styles.addedDishesTitle}>เมนูใหม่ที่เพิ่มแล้ว:</Text>
                   {addedCustomDishes.map((dish, idx) => (
                     <View key={idx} style={styles.addedDishRow}>
-                      <Text style={styles.addedDishName}>🍴 {dish.name_th}</Text>
+                      <Text style={styles.addedDishName} translate={false}>🍴 {getMenuName(dish, language)}</Text>
                       <View style={{ flexDirection: 'row', gap: 6, backgroundColor: 'transparent' }}>
                         <Text style={styles.addedDishCal}>🔥 {dish.calories} kcal</Text>
                         {dish.carbon_kg_co2e !== undefined && (
@@ -692,7 +701,7 @@ export default function DecksScreen() {
           <View style={styles.successModalCard}>
             <Text style={styles.successEmoji}>🎉</Text>
             <Text style={styles.successTitle}>สร้างสำรับอาหารสำเร็จ!</Text>
-            <Text style={styles.successDeckName}>{createdDeck?.title}</Text>
+            <Text style={styles.successDeckName} translate={false}>{createdDeck?.title}</Text>
 
             <View style={styles.codeShareCard}>
               <Text style={styles.codeShareLabel}>รหัสสำรับของคุณ (Deck Code):</Text>

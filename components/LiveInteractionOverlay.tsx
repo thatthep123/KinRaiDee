@@ -1,7 +1,8 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { StyleSheet, Animated, Dimensions } from 'react-native';
+import { StyleSheet, Animated, Dimensions, Platform } from 'react-native';
 import { platformShadow } from '@/lib/platformShadow';
 import { Text, View } from '@/components/Themed';
+import { useLanguage } from '@/lib/language';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -36,6 +37,7 @@ export default function LiveInteractionOverlay({
   currentFriendLike,
   floatingEmojis,
 }: LiveInteractionOverlayProps) {
+  const { language } = useLanguage();
   const bannerScale = useRef(new Animated.Value(0)).current;
   const friendLikeScale = useRef(new Animated.Value(0)).current;
 
@@ -46,13 +48,13 @@ export default function LiveInteractionOverlay({
           toValue: 1,
           friction: 4,
           tension: 40,
-          useNativeDriver: true,
+          useNativeDriver: Platform.OS !== 'web',
         }),
         Animated.delay(2600),
         Animated.timing(bannerScale, {
           toValue: 0,
           duration: 300,
-          useNativeDriver: true,
+          useNativeDriver: Platform.OS !== 'web',
         }),
       ]).start();
     }
@@ -69,7 +71,7 @@ export default function LiveInteractionOverlay({
       toValue: 1,
       friction: 7,
       tension: 55,
-      useNativeDriver: true,
+      useNativeDriver: Platform.OS !== 'web',
     }).start();
   }, [currentFriendLike?.id]);
 
@@ -106,8 +108,8 @@ export default function LiveInteractionOverlay({
           <Text style={styles.hypeFire}>🔥🔥🔥</Text>
           <Text style={styles.hypeTitle}>HYPE ALERT!</Text>
           <Text style={styles.hypeText}>
-            <Text style={styles.hypeBold}>{currentHype.user}</Text> อยากกิน{' '}
-            <Text style={styles.hypeBold}>{currentHype.dish}</Text> มากเป็นพิเศษ!
+            <Text style={styles.hypeBold} translate={false}>{currentHype.user}</Text> {language === 'en' ? 'wants' : 'อยากกิน'}{' '}
+            <Text style={styles.hypeBold} translate={false}>{currentHype.dish}</Text> {language === 'en' ? 'a lot!' : 'มากเป็นพิเศษ!'}
           </Text>
         </Animated.View>
       )}
@@ -124,10 +126,10 @@ export default function LiveInteractionOverlay({
           </Text>
           <View style={styles.friendLikeCopy}>
             <Text style={styles.friendLikeTitle}>
-              {currentFriendLike.user} ชอบเมนูนี้
+              <Text translate={false}>{currentFriendLike.user}</Text>{language === 'en' ? ' likes this dish' : ' ชอบเมนูนี้'}
             </Text>
             <Text style={styles.friendLikeDish} numberOfLines={1}>
-              {currentFriendLike.dish}
+              <Text translate={false}>{currentFriendLike.dish}</Text>
             </Text>
           </View>
         </Animated.View>
